@@ -470,6 +470,19 @@ class ExpenseRecordControllerTest {
         assertThat(response.getBody()).isEqualTo(report);
     }
 
+    @Test
+    void exportReportPdfReturnsDownloadResponse() {
+        byte[] pdf = "%PDF-1.4".getBytes();
+        when(recordService.exportReportPdf(5, "monthly", 2024, 5, null)).thenReturn(pdf);
+
+        ResponseEntity<byte[]> response = controller.exportReportPdf("monthly", 2024, 5, null, session);
+
+        assertThat(response.getBody()).isEqualTo(pdf);
+        assertThat(response.getHeaders().getContentType().toString()).isEqualTo("application/pdf");
+        assertThat(response.getHeaders().getFirst("Content-Disposition"))
+                .isEqualTo("attachment; filename=\"SpendWise-monthly-2024-05.pdf\"");
+    }
+
     private ExpenseRecord buildExpenseRecord(Integer expenseId, boolean recurring) {
         ExpenseRecord record = new ExpenseRecord();
         record.setExpenseId(expenseId);

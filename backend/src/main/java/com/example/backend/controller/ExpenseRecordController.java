@@ -15,7 +15,9 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
@@ -55,7 +57,7 @@ public class ExpenseRecordController {
 //    "totalSpending": 15.70,
 //    "currency": "AUD"
 //}
-        UserDTO userDTO = (UserDTO) session.getAttribute("USER");
+        UserDTO userDTO = requireUser(session);
         Integer userId = userDTO.getId();
         User user =  userRepository.getReferenceById(userId);
         FeatureSnapshot fs = featureSnapshotRepository
@@ -90,7 +92,7 @@ public class ExpenseRecordController {
         //    },
         //        ...
         // ]
-        UserDTO user = (UserDTO) session.getAttribute("USER");
+        UserDTO user = requireUser(session);
         Integer userId = user.getId();
         List<ExpenseRecordDTO> dtoList = recordService.getRecordsForUser(userId)
                 .stream()
@@ -178,7 +180,7 @@ public class ExpenseRecordController {
         //    },
         //    "empty": false
         //}
-        Integer userId = ((UserDTO) session.getAttribute("USER")).getId();
+        Integer userId = requireUser(session).getId();
 
         LocalDate fromDate = (from == null || from.isBlank()) ? null : LocalDate.parse(from);
         LocalDate toDate   = (to   == null || to.isBlank())   ? null : LocalDate.parse(to);
@@ -215,10 +217,10 @@ public class ExpenseRecordController {
         //    "recurringScheduleId": null,
         //    "paymentMethod": null
         //}
-        UserDTO user = (UserDTO) session.getAttribute("USER");
+        UserDTO user = requireUser(session);
         Integer userId = user.getId();
         ExpenseRecord created = recordService.createRecord(userId, recordData);
-        if (recordData.getIsRecurring() && frequency != null && !frequency.isBlank()) {
+        if (Boolean.TRUE.equals(recordData.getIsRecurring()) && frequency != null && !frequency.isBlank()) {
             RecurringExpenseSchedule.Frequency freq =
                     RecurringExpenseSchedule.Frequency.valueOf(frequency.toUpperCase());
             recurringExpenseService.onManualExpenseSaved(created, freq);
@@ -251,7 +253,7 @@ public class ExpenseRecordController {
         //    "recurringScheduleId": null,
         //    "paymentMethod": null
         //}
-        UserDTO user = (UserDTO) session.getAttribute("USER");
+        UserDTO user = requireUser(session);
         Integer userId = user.getId();
 
         ExpenseRecord before = expenseRecordRepository.findById(id)
@@ -320,7 +322,7 @@ public class ExpenseRecordController {
         //{
         //    "message": "Record deleted successfully"
         //}
-        UserDTO user = (UserDTO) session.getAttribute("USER");
+        UserDTO user = requireUser(session);
         Integer userId = user.getId();
         ExpenseRecord rec = expenseRecordRepository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Record not found"));
@@ -377,7 +379,7 @@ public class ExpenseRecordController {
             @RequestParam Integer year,
             @RequestParam Integer week,
             HttpSession session) {
-        UserDTO user = (UserDTO) session.getAttribute("USER");
+        UserDTO user = requireUser(session);
         Integer userId = user.getId();
         return ResponseEntity.ok(recordService.getWeeklyReport(userId, year, week));
     }
@@ -388,7 +390,7 @@ public class ExpenseRecordController {
             @RequestParam Integer year,
             @RequestParam Integer month,
             HttpSession session) {
-        UserDTO user = (UserDTO) session.getAttribute("USER");
+        UserDTO user = requireUser(session);
         Integer userId = user.getId();
         return ResponseEntity.ok(recordService.getMonthlyReport(userId, year, month));
     }
@@ -398,9 +400,39 @@ public class ExpenseRecordController {
     public ResponseEntity<List<ExpenseReportDTO>> getYearlyReport(
             @RequestParam Integer year,
             HttpSession session) {
-        UserDTO user = (UserDTO) session.getAttribute("USER");
+        UserDTO user = requireUser(session);
         Integer userId = user.getId();
         return ResponseEntity.ok(recordService.getYearlyReport(userId, year));
+    }
+
+    @GetMapping(value = "/reports/pdf", produces = MediaType.APPLICATION_PDF_VALUE)
+    public ResponseEntity<byte[]> exportReportPdf(
+            @RequestParam String period,
+            @RequestParam Integer year,
+            @RequestParam(required = false) Integer month,
+            @RequestParam(required = false) Integer week,
+            HttpSession session) {
+        UserDTO user = requireUser(session);
+        Integer userId = user.getId();
+        byte[] pdf = recordService.exportReportPdf(userId, period, year, month, week);
+        String filename = "SpendWise-%s-%d%s%s.pdf".formatted(
+                period.toLowerCase(),
+                year,
+                month == null ? "" : "-%02d".formatted(month),
+                week == null ? "" : "-week-%02d".formatted(week));
+
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + filename + "\"")
+                .contentType(MediaType.APPLICATION_PDF)
+                .body(pdf);
+    }
+
+    private UserDTO requireUser(HttpSession session) {
+        UserDTO user = (UserDTO) session.getAttribute("USER");
+        if (user == null) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Sign in required");
+        }
+        return user;
     }
 
 }

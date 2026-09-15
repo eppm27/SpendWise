@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import {
   BarChart,
   Bar,
@@ -21,7 +21,6 @@ import {
   FaFilePdf,
 } from "react-icons/fa";
 import { expenseRecordService } from "../services/api";
-import jsPDF from "jspdf";
 
 // Category icon mapping
 const categoryIcons = {
@@ -103,7 +102,7 @@ export default function Reports() {
   ];
 
   // Fetch report data
-  const fetchReport = async () => {
+  const fetchReport = useCallback(async () => {
     try {
       setLoading(true);
       setError(null);
@@ -141,11 +140,11 @@ export default function Reports() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [reportType, selectedYear, selectedWeek, selectedMonth]);
 
   useEffect(() => {
     fetchReport();
-  }, [reportType, selectedYear, selectedWeek, selectedMonth]);
+  }, [fetchReport]);
 
   // Format data for chart
   const chartData = reportData.map((item) => ({
@@ -155,239 +154,44 @@ export default function Reports() {
     label: item.label, // For monthly and yearly reports
   }));
 
-  // Get all possible categories, even if there are no expenses
-  const allCategories = [
-    "Food",
-    "Shopping",
-    "Transport",
-    "Entertainment",
-    "Utilities",
-  ];
+  const categoryCards = reportData.map((item) => ({
+    name: item.categoryName,
+    amount: item.totalAmount,
+    icon: categoryIcons[item.categoryName] || <FaShoppingCart />,
+  }));
 
-  // Create data for card display, including all categories (showing 0 for those with no expense)
-  const categoryCards = allCategories.map((category) => {
-    const found = reportData.find((item) => item.categoryName === category);
-    return {
-      name: category,
-      amount: found ? found.totalAmount : 0,
-      icon: categoryIcons[category] || <FaShoppingCart />,
-    };
-  });
-
-  // Pure JavaScript PDF export method
-  const exportToPDF = () => {
+  const exportToPDF = async () => {
     try {
       setLoading(true);
-
-      // Create PDF document
-      const pdf = new jsPDF("portrait", "mm", "a4");
-      const pageWidth = pdf.internal.pageSize.getWidth();
-      const pageHeight = pdf.internal.pageSize.getHeight();
-      const margin = 20;
-      let yPos = margin;
-
-      // Add report title
-      pdf.setFont("helvetica", "bold");
-      pdf.setFontSize(16);
-      pdf.text(getReportTitle(), margin, yPos);
-      yPos += 10;
-
-      // Add report subtitle/description
-      pdf.setFont("helvetica", "normal");
-      pdf.setFontSize(12);
-      pdf.text(getChartTitle(), margin, yPos);
-      yPos += 15;
-
-      // Add export date
-      pdf.setFontSize(10);
-      pdf.setTextColor(100, 100, 100);
-      pdf.text(`Generated on: ${new Date().toLocaleDateString()}`, margin, yPos);
-      yPos += 15;
-
-      // If no data, show a message
-      if (chartData.length === 0) {
-        pdf.setFont("helvetica", "italic");
-        pdf.setTextColor(100, 100, 100);
-        pdf.text(
-          "No spending data available for the selected period.",
-          margin,
-          yPos
-        );
-        yPos += 10;
-      } else {
-        // Add expense summary table
-        pdf.setFont("helvetica", "bold");
-        pdf.setFontSize(12);
-        pdf.setTextColor(0, 0, 0);
-        pdf.text("Spending Summary", margin, yPos);
-        yPos += 8;
-
-        // Table header row
-        const tableColumnWidths = [
-          (pageWidth - 2 * margin) * 0.6,
-          (pageWidth - 2 * margin) * 0.4,
-        ];
-        const tableHeaders = ["Category", "Amount"];
-
-        pdf.setFillColor(240, 240, 240);
-        pdf.rect(margin, yPos, pageWidth - 2 * margin, 8, "F");
-
-        pdf.setFont("helvetica", "bold");
-        pdf.setFontSize(10);
-        pdf.setTextColor(0, 0, 0);
-        pdf.text(tableHeaders[0], margin + 3, yPos + 5);
-        pdf.text(
-          tableHeaders[1],
-          margin + tableColumnWidths[0] + 3,
-          yPos + 5
-        );
-
-        yPos += 8;
-
-        // Add total
-        let totalSpending = 0;
-
-        // Table data rows
-        categoryCards
-          .filter((category) => category.amount > 0) // Only show categories with expenses
-          .forEach((category, index) => {
-            totalSpending += category.amount;
-
-            // Alternating row background
-            if (index % 2 === 1) {
-              pdf.setFillColor(248, 248, 248);
-              pdf.rect(margin, yPos, pageWidth - 2 * margin, 8, "F");
-            }
-
-            pdf.setFont("helvetica", "normal");
-            pdf.text(category.name, margin + 3, yPos + 5);
-
-            // Right-align amount
-            const amountText = formatCurrency(category.amount);
-            const amountWidth =
-              (pdf.getStringUnitWidth(amountText) * 10) /
-              pdf.internal.scaleFactor;
-            pdf.text(
-              amountText,
-              margin +
-                tableColumnWidths[0] +
-                tableColumnWidths[1] -
-                amountWidth -
-                3,
-              yPos + 5
-            );
-
-            yPos += 8;
-          });
-
-        // Add total row
-        pdf.setFillColor(230, 230, 230);
-        pdf.rect(margin, yPos, pageWidth - 2 * margin, 8, "F");
-
-        pdf.setFont("helvetica", "bold");
-        pdf.text("Total", margin + 3, yPos + 5);
-
-        const totalText = formatCurrency(totalSpending);
-        const totalWidth =
-          (pdf.getStringUnitWidth(totalText) * 10) / pdf.internal.scaleFactor;
-        pdf.text(
-          totalText,
-          margin +
-            tableColumnWidths[0] +
-            tableColumnWidths[1] -
-            totalWidth -
-            3,
-          yPos + 5
-        );
-
-        yPos += 20;
-
-        // Add visualization chart (simplified version)
-        pdf.setFont("helvetica", "bold");
-        pdf.setFontSize(12);
-        pdf.text("Spending Visualization", margin, yPos);
-        yPos += 10;
-
-        // Find maximum amount to determine scale
-        const maxAmount = Math.max(...chartData.map((item) => item.amount));
-        const chartWidth = pageWidth - 2 * margin - 60; // Subtract space for labels and values
-
-        // Draw bars for each category
-        chartData.forEach((item, index) => {
-          const barHeight = 8;
-          const barWidth = Math.max(
-            10,
-            (item.amount / maxAmount) * chartWidth
-          );
-          const color = hexToRgb(item.fill);
-
-          // Category name
-          pdf.setFont("helvetica", "normal");
-          pdf.setFontSize(9);
-          pdf.setTextColor(0, 0, 0);
-          pdf.text(item.name, margin, yPos + 4);
-
-          // Draw bar
-          pdf.setFillColor(color.r, color.g, color.b);
-          pdf.rect(margin + 40, yPos, barWidth, barHeight, "F");
-
-          // Display amount
-          const amountText = formatCurrency(item.amount);
-          pdf.setTextColor(0, 0, 0);
-          pdf.text(amountText, margin + 45 + barWidth, yPos + 4);
-
-          yPos += barHeight + 5;
-        });
+      const params = {
+        period: reportType,
+        year: selectedYear,
+      };
+      if (reportType === "weekly") {
+        params.week = selectedWeek;
+      }
+      if (reportType === "monthly") {
+        params.month = selectedMonth;
       }
 
-      // Add footer
-      yPos = pageHeight - margin;
-      pdf.setFont("helvetica", "italic");
-      pdf.setFontSize(8);
-      pdf.setTextColor(150, 150, 150);
-      pdf.text("Generated by Personal Finance Manager", margin, yPos);
-
-      // Set filename
-      let fileName = "";
-      switch (reportType) {
-        case "weekly":
-          fileName = `Weekly_Report_Week${selectedWeek}_${selectedYear}.pdf`;
-          break;
-        case "monthly":
-          fileName = `Monthly_Report_${
-            monthOptions.find((m) => m.value === selectedMonth)?.name
-          }_${selectedYear}.pdf`;
-          break;
-        case "yearly":
-          fileName = `Yearly_Report_${selectedYear}.pdf`;
-          break;
-        default:
-          fileName = `Expense_Report_${new Date()
-            .toISOString()
-            .split("T")[0]}.pdf`;
-      }
-
-      // Save PDF
-      pdf.save(fileName);
+      const response = await expenseRecordService.exportReportPdf(params);
+      const blob = new Blob([response.data], { type: "application/pdf" });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download =
+        response.headers["content-disposition"]
+          ?.match(/filename="([^"]+)"/)?.[1] || `SpendWise-${reportType}-report.pdf`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
     } catch (error) {
       console.error("Failed to export PDF:", error);
       setError("Failed to export PDF. Please try again later.");
     } finally {
       setLoading(false);
     }
-  };
-
-  // Helper function: convert hex color to RGB
-  const hexToRgb = (hex) => {
-    // Remove # if present
-    hex = hex.replace("#", "");
-
-    // Parse RGB values
-    const r = parseInt(hex.substring(0, 2), 16);
-    const g = parseInt(hex.substring(2, 4), 16);
-    const b = parseInt(hex.substring(4, 6), 16);
-
-    return { r, g, b };
   };
 
   const CustomTooltip = ({ active, payload }) => {

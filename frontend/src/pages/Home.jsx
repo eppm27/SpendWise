@@ -142,7 +142,7 @@ export default function Home() {
               All Your Finances in One Place
             </h2>
             <p className="mt-4 text-lg text-gray-600 dark:text-gray-300 max-w-2xl mx-auto transition-colors duration-200">
-              SpendWise brings together all your financial accounts, providing real-time insights and personalized recommendations.
+              SpendWise helps you log expenses, track budgets, and understand your spending with clear reports.
             </p>
           </div>
 
@@ -157,7 +157,7 @@ export default function Home() {
               </div>
               <h3 className="text-xl font-semibold text-gray-900 dark:text-white mt-2 transition-colors duration-200">Monitor</h3>
               <p className="mt-2 text-gray-600 dark:text-gray-300 transition-colors duration-200">
-                Track all your accounts in one place. Get a unified view of your spending habits across multiple platforms and monitor your budget in real time.
+                Log expenses in one place and see how your spending changes over time.
               </p>
             </motion.div>
 
@@ -186,7 +186,7 @@ export default function Home() {
               <h3 className="text-xl font-semibold text-gray-900 dark:text-white mt-2 transition-colors duration-200">Optimize</h3>
               <div className="mt-2 text-gray-600 dark:text-gray-300 transition-colors duration-200">
                 <p className="text-base leading-relaxed text-gray-600 dark:text-gray-400">
-                Receive AI-powered recommendations tailored to your financial habits. Get personalized advice to improve your financial health and achieve your long-term spending goals.
+                Review generated suggestions alongside your own spending data and use them as a starting point for better decisions.
               </p>
               </div>
             </motion.div>
@@ -202,7 +202,7 @@ export default function Home() {
               Why Choose SpendWise?
             </h2>
             <p className="mt-4 text-lg text-indigo-200 max-w-2xl mx-auto">
-              Our platform is designed to make financial management accessible, intuitive, and proactive.
+              SpendWise keeps expense tracking, budgets, reports, and suggestions in one place.
             </p>
           </div>
 
@@ -211,7 +211,7 @@ export default function Home() {
               <div className="font-bold text-3xl text-indigo-300 mb-2">01</div>
               <h3 className="font-semibold text-lg">Unified View</h3>
               <p className="mt-2 text-indigo-200">
-                Connect all your accounts for a complete financial overview.
+                Track expenses and budgets from one clean dashboard.
               </p>
             </div>
             
@@ -235,7 +235,7 @@ export default function Home() {
               <div className="font-bold text-3xl text-indigo-300 mb-2">04</div>
               <h3 className="font-semibold text-lg">Personalized Advice</h3>
               <p className="mt-2 text-indigo-200">
-                Receive tailored recommendations to improve your financial health.
+                Review generated suggestions alongside your own spending data.
               </p>
             </div>
           </div>
@@ -332,7 +332,7 @@ export default function Home() {
               Ready to Take Control of Your Finances?
             </h2>
             <p className="mt-4 text-lg md:text-xl text-indigo-100 dark:text-indigo-200 max-w-2xl mx-auto transition-colors duration-200">
-              Join thousands of users who are already simplifying their financial management and reaching their goals.
+              Create an account, add a few expenses, and start reviewing your spending patterns.
             </p>
             <div className="mt-8">
               <Link
@@ -342,7 +342,7 @@ export default function Home() {
                 Get Started for Free
               </Link>
               <p className="mt-4 text-sm text-indigo-200 dark:text-indigo-300 transition-colors duration-200">
-                No credit card required. Start tracking your finances in minutes.
+                Start with simple expense tracking and add budgets when you are ready.
               </p>
             </div>
           </div>

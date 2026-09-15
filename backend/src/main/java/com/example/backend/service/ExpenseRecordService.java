@@ -63,8 +63,14 @@ public class ExpenseRecordService {
             throw new RuntimeException("Unauthorized");
         }
 
+        if (updatedData.getCategory() != null && updatedData.getCategory().getCategoryId() != null) {
+            Category category = categoryRepository.findById(updatedData.getCategory().getCategoryId())
+                    .orElseThrow(() -> new RuntimeException("Category not found"));
+            existing.setCategory(category);
+        }
         if (updatedData.getAmount() != null) existing.setAmount(updatedData.getAmount());
         if (updatedData.getCurrency() != null) existing.setCurrency(updatedData.getCurrency());
+        if (updatedData.getExpenseDate() != null) existing.setExpenseDate(updatedData.getExpenseDate());
         if (updatedData.getDescription() != null) existing.setDescription(updatedData.getDescription());
         if (updatedData.getNotes() != null) existing.setNotes(updatedData.getNotes());
         if (updatedData.getPaymentMethod() != null) existing.setPaymentMethod(updatedData.getPaymentMethod());

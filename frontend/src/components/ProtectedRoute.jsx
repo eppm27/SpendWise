@@ -13,8 +13,7 @@ const ProtectedRoute = () => {
       try {
         await userService.getCurrentUser();
         setIsAuthenticated(true);
-      } catch (error) {
-        console.log('User not authenticated:', error);
+      } catch {
         setIsAuthenticated(false);
       } finally {
         setIsLoading(false);

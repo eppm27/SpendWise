@@ -31,13 +31,16 @@ export default function SideBar() {
   };
 
   return (
-    <div
-      className={`h-screen ${collapsed ? "w-16" : "w-64"} bg-gray-100 dark:bg-gray-800 transition-all duration-300 flex flex-col`}
+    <aside
+      className={`flex w-full flex-col bg-gray-100 transition-all duration-300 dark:bg-gray-800 md:h-screen ${
+        collapsed ? "md:w-16" : "md:w-64"
+      }`}
     >
-      <div className="p-4 flex justify-between items-center border-b border-gray-200 dark:border-gray-700">
+      <div className="hidden items-center justify-between border-b border-gray-200 p-4 dark:border-gray-700 md:flex">
         <button
           onClick={toggleSidebar}
           className="text-gray-700 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white focus:outline-none"
+          aria-label={collapsed ? "Expand menu" : "Collapse menu"}
         >
           {collapsed ? (
             <FaChevronRight size={20} />
@@ -48,22 +51,22 @@ export default function SideBar() {
         {!collapsed && <span className="font-medium text-gray-800 dark:text-gray-200">Menu</span>}
       </div>
 
-      <nav className="flex-1">
-        <ul className="py-2">
+      <nav className="flex-1 overflow-x-auto md:overflow-x-visible" aria-label="Dashboard navigation">
+        <ul className="flex min-w-max py-2 md:block md:min-w-0">
           {menuItems.map((item, index) => (
-            <li key={index}>
+            <li key={index} className="shrink-0">
               <Link
                 to={item.path}
-                className={`flex items-center px-4 py-3 text-gray-700 dark:text-gray-300 hover:bg-blue-50 dark:hover:bg-blue-900/20 hover:text-blue-700 dark:hover:text-blue-400 transition-colors ${
+                className={`flex items-center whitespace-nowrap border-b-4 border-transparent px-4 py-3 text-gray-700 transition-colors hover:bg-blue-50 hover:text-blue-700 dark:text-gray-300 dark:hover:bg-blue-900/20 dark:hover:text-blue-400 md:border-b-0 ${
                   location.pathname === item.path
-                    ? "bg-blue-100 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 border-l-4 border-blue-500 dark:border-blue-400"
+                    ? "border-blue-500 bg-blue-100 text-blue-600 dark:bg-blue-900/30 dark:text-blue-400 md:border-l-4 md:border-b-0 dark:md:border-blue-400"
                     : ""
                 }`}
               >
                 <div className={`text-xl ${collapsed ? "mx-auto" : "mr-4"}`}>
                   {item.icon}
                 </div>
-                {!collapsed && <span>{item.name}</span>}
+                <span className={collapsed ? "md:hidden" : ""}>{item.name}</span>
               </Link>
             </li>
           ))}
@@ -91,6 +94,6 @@ export default function SideBar() {
           )}
         </div>
       </div> */}
-    </div>
+    </aside>
   );
 }

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import {
   FaUser,
@@ -12,8 +12,8 @@ import {
   FaExclamationTriangle,
   FaInfoCircle,
 } from "react-icons/fa";
-import { useFont } from "../context/FontContext";
-import { useDarkMode } from "../context/DarkModeContext";
+import { useFont } from "../context/useFont";
+import { useDarkMode } from "../context/useDarkMode";
 import { authService } from "../services/api";
 
 export default function Settings() {
@@ -23,11 +23,6 @@ export default function Settings() {
   const [loading, setLoading] = useState(false);
   const [toast, setToast] = useState({ show: false, message: "", type: "info" });
   const navigate = useNavigate();
-
-  // Debug: Log dark mode state
-  useEffect(() => {
-    console.log('⚙️ Settings: Dark mode is', darkMode);
-  }, [darkMode]);
 
   const TOAST_ICON = {
     success: FaCheckCircle,

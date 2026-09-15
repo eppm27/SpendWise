@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { FaChevronDown, FaEdit, FaExclamationTriangle, FaPlus, FaTimes } from "react-icons/fa";
-import { goalsService } from "../services/api";
+import { categoryService, goalsService } from "../services/api";
 import { useAuth } from "../context/AuthContext";
 import { useNavigate } from "react-router-dom";
 
@@ -111,7 +111,7 @@ export default function Goals() {
   const [form, setForm] = useState(() => createEmptyFormState(DEFAULT_CATEGORIES));
   const [errors, setErrors] = useState({});
   const [submitting, setSubmitting] = useState(false);
-  const [editingGoalId, setEditingGoalId] = useState(null);
+  const [editingGoalId] = useState(null);
   const [goalNameEdited, setGoalNameEdited] = useState(false);
 
   useEffect(() => {
@@ -154,6 +154,17 @@ export default function Goals() {
         goalsService.listProgress(),
         goalsService.listActiveGoals(),
       ]);
+      const categoriesResponse = await categoryService.listCategories();
+      if (categoriesResponse.length) {
+        setCategories(
+          categoriesResponse
+            .map((category) => ({
+              id: Number(category.id),
+              name: category.name,
+            }))
+            .sort((a, b) => a.name.localeCompare(b.name)),
+        );
+      }
 
       const isUnauthorized = [progressResponse, activeResponse].some(
         (result) =>
@@ -183,10 +194,6 @@ export default function Goals() {
       }
 
       if (progressRejected || activeRejected) {
-        console.warn("Partial goal data loaded", {
-          progressError: progressResponse.reason,
-          activeError: activeResponse.reason,
-        });
         setFetchError(
           "Some goal information could not be loaded. Showing available data.",
         );

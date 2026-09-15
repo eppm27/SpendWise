@@ -101,7 +101,7 @@ export default function Suggestions() {
           </div>
         </div>
         <p className="text-gray-600 dark:text-gray-300">
-          Get personalized financial insights and recommendations based on your spending patterns.
+          Review generated suggestions based on your recent spending.
         </p>
       </div>
 

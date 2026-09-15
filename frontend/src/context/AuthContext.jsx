@@ -25,7 +25,7 @@ export function AuthProvider({ children }) {
           setUser(null);
           setIsAuthenticated(false);
         }
-      } catch (error) {
+      } catch {
         // Handle error - user is not authenticated
         setUser(null);
         setIsAuthenticated(false);
@@ -64,8 +64,6 @@ export function AuthProvider({ children }) {
       // Set session indicator
       localStorage.setItem('hasSession', 'true');
       
-      console.log("Login successful, user data:", userData);
-      
       return loginResponse;
     } catch (error) {
       console.error("Login failed in AuthContext:", error);
@@ -84,8 +82,6 @@ export function AuthProvider({ children }) {
       
       // Remove session indicator
       localStorage.removeItem('hasSession');
-      
-      console.log("Logout successful");
       
       return response;
     } catch (error) {

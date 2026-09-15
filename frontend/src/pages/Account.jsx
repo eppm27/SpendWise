@@ -190,7 +190,6 @@ export default function Account() {
         }));
         setProfileImage(response.data.profilePictureUrl);
       } else {
-        console.log("Response format:", response.data);
         // 如果响应格式不符合预期，尝试从其他字段获取URL
         const pictureUrl = response.data?.url || response.data?.picture || response.data?.profilePictureUrl;
         if (pictureUrl) {

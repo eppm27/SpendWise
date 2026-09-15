@@ -129,6 +129,21 @@ export const expenseRecordService = {
       params: { year },
     });
   },
+
+  exportReportPdf: (params) => {
+    return api.get("/api/records/reports/pdf", {
+      params,
+      responseType: "blob",
+      timeout: 20000,
+    });
+  },
+};
+
+export const categoryService = {
+  listCategories: async () => {
+    const response = await api.get("/api/categories");
+    return response.data;
+  },
 };
 
 // create goals api
@@ -162,7 +177,7 @@ export const aiSuggestionsService = {
   generateSuggestions: (month = null) => {
     // format of month: "YYYY-MM"
     const params = month ? { month } : {};
-    return api.post("/api/suggestions/generate", null, { params });
+    return api.post("/api/suggestions/generate", null, { params, timeout: 90000 });
   },
 };
 
@@ -178,6 +193,12 @@ export const achievementsService = {
   getUserAchievements: () => {
     return api.get("/api/achievements");
   }
+};
+
+export const currencyService = {
+  convert: (params, signal) => api.get("/api/currency/convert", {
+    params, signal, timeout: 15000,
+  }),
 };
 
 export default api;

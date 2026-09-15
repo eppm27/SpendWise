@@ -1,30 +1,16 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { FaChevronDown, FaEdit, FaTrash, FaExclamationTriangle, FaPlus, FaTimes, FaSearch, FaFilter } from "react-icons/fa";
-import { expenseRecordService } from "../services/api";
+import { categoryService, expenseRecordService } from "../services/api";
 import { useAuth } from "../context/AuthContext";
 import { useNavigate } from "react-router-dom";
 
-const CATEGORY_OPTIONS = {
-  expense: [
-    "Food",           // ID: 1
-    "Transport",      // ID: 2
-    "Entertainment",  // ID: 3
-    "Shopping",       // ID: 4
-    "Utilities",      // ID: 5
-  ],
-};
-
-// Backend categories with their database IDs (from PostgreSQL query)
-const getCategoryId = (categoryName) => {
-  const categoryMap = {
-    "Food": 1,
-    "Transport": 2,
-    "Entertainment": 3,
-    "Shopping": 4,
-    "Utilities": 5,
-  };
-  return categoryMap[categoryName] || 1; // Default to Food if not found
-};
+const DEFAULT_CATEGORIES = [
+  { id: 1, name: "Food" },
+  { id: 2, name: "Transport" },
+  { id: 3, name: "Entertainment" },
+  { id: 4, name: "Shopping" },
+  { id: 5, name: "Utilities" },
+];
 
 const INITIAL_TRANSACTIONS = [];
 
@@ -50,24 +36,22 @@ const formatDate = (value) =>
     year: "numeric",
   });
 
-const createEmptyFormState = () => ({
+const getTodayDate = () => new Date().toISOString().split("T")[0];
+
+const createEmptyFormState = (categories = DEFAULT_CATEGORIES) => ({
   amount: "",
   currency: "USD",
   mode: "expense",
-  category: CATEGORY_OPTIONS.expense[0],
+  categoryId: categories[0]?.id ? String(categories[0].id) : "",
   description: "",
+  date: getTodayDate(),
   isRecurring: false,
   frequency: "MONTHLY",
 });
 
 export default function Expense() {
-  const { isAuthenticated, loading: authLoading, user } = useAuth();
+  const { isAuthenticated, loading: authLoading } = useAuth();
   const navigate = useNavigate();
-  
-  // Debug: Log auth status
-  useEffect(() => {
-    console.log("Auth status:", { isAuthenticated, authLoading, user });
-  }, [isAuthenticated, authLoading, user]);
   
   const [transactions, setTransactions] = useState(INITIAL_TRANSACTIONS);
   const [form, setForm] = useState(() => createEmptyFormState());
@@ -78,14 +62,7 @@ export default function Expense() {
   const [modalOpen, setModalOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [fetchError, setFetchError] = useState(null);
-  const [categoryMap, setCategoryMap] = useState({
-    // Hardcoded fallback - matches database
-    "Food": 1,
-    "Transport": 2,
-    "Entertainment": 3,
-    "Shopping": 4,
-    "Utilities": 5,
-  }); // Store actual category IDs from backend
+  const [categories, setCategories] = useState(DEFAULT_CATEGORIES);
 
   // Search and filter states
   const [searchTerm, setSearchTerm] = useState("");
@@ -111,39 +88,29 @@ export default function Expense() {
   useEffect(() => {
     // Only fetch if authenticated
     if (!isAuthenticated || authLoading) {
-      console.log("Skipping fetch - authenticated:", isAuthenticated, "loading:", authLoading);
       return;
     }
 
     const fetchTransactions = async () => {
       try {
         setLoading(true);
-        console.log("Fetching transactions from backend...");
-        const response = await expenseRecordService.getAllRecords();
-        console.log("Fetch response:", response);
-        
-        // Build category ID map from actual backend data
-        const backendCategoryMap = {};
-        response.forEach((record) => {
-          if (record.category) {
-            backendCategoryMap[record.category.name] = record.category.id;
-          }
-        });
-        
-        // If no records exist, the map will be empty - log this
-        if (Object.keys(backendCategoryMap).length === 0) {
-          console.warn("No existing records found. Category IDs cannot be determined from backend data.");
-          console.warn("Will use fallback category IDs. This may cause errors if database IDs don't match.");
-        }
-        
-        // Store the category map for creating new records
-        setCategoryMap(backendCategoryMap);
-        console.log("Backend category IDs:", backendCategoryMap);
-        console.log("Total records fetched:", response.length);
+        const [recordsResponse, categoriesResponse] = await Promise.all([
+          expenseRecordService.getAllRecords(),
+          categoryService.listCategories(),
+        ]);
+
+        const normalizedCategories = categoriesResponse.length
+          ? categoriesResponse.map((category) => ({
+              id: Number(category.id),
+              name: category.name,
+            }))
+          : DEFAULT_CATEGORIES;
+
+        setCategories(normalizedCategories);
         
         // Transform backend data to frontend format
         // Backend stores all as positive amounts for expenses only
-        const transformedData = response.map((record) => {
+        const transformedData = recordsResponse.map((record) => {
           const categoryName = record.category?.name || "Food";
           const backendAmount = parseFloat(record.amount);
           
@@ -155,9 +122,10 @@ export default function Expense() {
             amount: Math.abs(backendAmount),
             currency: record.currency,
             mode: 'expense',
+            categoryId: record.category?.id ? String(record.category.id) : "",
             category: categoryName,
             description: record.description || '',
-            date: record.expenseDate ? new Date(record.expenseDate).toISOString() : new Date().toISOString(),
+            date: record.expenseDate ? `${record.expenseDate}T00:00:00` : new Date().toISOString(),
             isRecurring: record.isRecurring || false,
             frequency: record.frequency || "MONTHLY",
           };
@@ -186,19 +154,24 @@ export default function Expense() {
   }, [isAuthenticated, authLoading, navigate]);
 
   useEffect(() => {
-    const availableCategories = CATEGORY_OPTIONS[mode] ?? [];
+    const availableCategories = categories;
     setForm((prev) => {
-      const nextCategory = availableCategories.includes(prev.category)
-        ? prev.category
-        : availableCategories[0] || "";
+      const selectedExists = availableCategories.some(
+        (category) => String(category.id) === String(prev.categoryId)
+      );
+      const nextCategoryId = selectedExists
+        ? prev.categoryId
+        : availableCategories[0]?.id
+          ? String(availableCategories[0].id)
+          : "";
 
-      if (nextCategory === prev.category) {
+      if (nextCategoryId === prev.categoryId) {
         return prev;
       }
 
-      return { ...prev, category: nextCategory };
+      return { ...prev, categoryId: nextCategoryId };
     });
-  }, [mode]);
+  }, [categories, mode]);
 
   useEffect(() => {
     const handleClickOutside = (event) => {
@@ -325,8 +298,12 @@ export default function Expense() {
       nextErrors.amount = "Enter an amount greater than 0.";
     }
 
-    if (!form.category) {
+    if (!form.categoryId) {
       nextErrors.category = "Choose a category.";
+    }
+
+    if (!form.date) {
+      nextErrors.date = "Choose a date.";
     }
 
     if (!form.description.trim()) {
@@ -338,26 +315,21 @@ export default function Expense() {
       return;
     }
 
+    const selectedCategoryOption = categories.find(
+      (category) => String(category.id) === String(form.categoryId)
+    );
+
     const baseTransaction = {
       amount: Number(numericAmount.toFixed(2)),
       currency: form.currency,
       mode: form.mode,
-      category: form.category,
+      categoryId: form.categoryId,
+      category: selectedCategoryOption?.name || "Expense",
       description: form.description.trim(),
+      date: `${form.date}T00:00:00`,
     };
 
     try {
-      // Get the category ID based on category name
-      // Use dynamic category map if available, otherwise fall back to hardcoded IDs
-      let categoryId;
-      if (categoryMap && categoryMap[form.category]) {
-        categoryId = categoryMap[form.category];
-        console.log(`Using dynamic category ID for ${form.category}: ${categoryId}`);
-      } else {
-        categoryId = getCategoryId(form.category);
-        console.warn(`Using fallback category ID for ${form.category}: ${categoryId}. This might cause errors if database IDs don't match.`);
-      }
-
       // For backend: all amounts are positive for expenses
       const backendAmount = Math.abs(baseTransaction.amount);
       
@@ -369,10 +341,14 @@ export default function Expense() {
       if (editingId) {
         // Update existing transaction via API
         const recordData = {
+          category: {
+            categoryId: Number(form.categoryId)
+          },
           amount: backendAmount,
           currency: baseTransaction.currency,
           description: baseTransaction.description,
-          expenseDate: new Date().toISOString().split('T')[0], // YYYY-MM-DD format
+          expenseDate: form.date,
+          isRecurring: form.isRecurring || false,
         };
 
         await expenseRecordService.updateRecord(editingId, recordData, form.isRecurring ? form.frequency : null);
@@ -384,7 +360,6 @@ export default function Expense() {
               ? {
                   ...transaction,
                   ...baseTransaction,
-                  date: new Date().toISOString(),
                   isRecurring: form.isRecurring,
                   frequency: form.frequency,
                 }
@@ -395,26 +370,23 @@ export default function Expense() {
         // Create new transaction via API
         const recordData = {
           category: {
-            categoryId: Number(categoryId)
+            categoryId: Number(form.categoryId)
           },
           amount: Number(backendAmount),
           currency: baseTransaction.currency,
           description: baseTransaction.description || "",
-          expenseDate: new Date().toISOString().split('T')[0],
+          expenseDate: form.date,
           isRecurring: form.isRecurring || false,
           paymentMethod: "Credit Card",
           notes: "",
         };
 
-        console.log("Creating expense record with data:", JSON.stringify(recordData, null, 2));
         const response = await expenseRecordService.createRecord(recordData, form.isRecurring ? form.frequency : null);
-        console.log("Created expense record response:", response);
         
         // Add to local state
         setTransactions((prev) => [
           {
             id: response.expenseId || Date.now(),
-            date: new Date().toISOString(),
             ...baseTransaction,
             isRecurring: form.isRecurring,
             frequency: form.frequency,
@@ -443,8 +415,9 @@ export default function Expense() {
       amount: String(transaction.amount),
       currency: transaction.currency,
       mode: transaction.mode,
-      category: transaction.category,
+      categoryId: transaction.categoryId,
       description: transaction.description,
+      date: transaction.date.split("T")[0],
       isRecurring: transaction.isRecurring || false,
       frequency: transaction.frequency || "MONTHLY",
     });
@@ -454,7 +427,7 @@ export default function Expense() {
   };
 
   const cancelEditing = () => {
-    setForm(createEmptyFormState());
+    setForm(createEmptyFormState(categories));
     setErrors({});
     setEditingId(null);
     setModalOpen(false);
@@ -512,7 +485,7 @@ export default function Expense() {
           <h1 className="text-3xl font-semibold text-gray-900 dark:text-white">Transactions</h1>
           <button
             onClick={() => {
-              setForm(createEmptyFormState());
+              setForm(createEmptyFormState(categories));
               setEditingId(null);
               setErrors({});
               setModalOpen(true);
@@ -613,9 +586,9 @@ export default function Expense() {
                   className="w-full px-3 py-2 border border-gray-200 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-600 text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
                 >
                   <option value="all">All Categories</option>
-                  {CATEGORY_OPTIONS.expense.map((category) => (
-                    <option key={category} value={category}>
-                      {category}
+                  {categories.map((category) => (
+                    <option key={category.id} value={category.name}>
+                      {category.name}
                     </option>
                   ))}
                 </select>
@@ -840,14 +813,14 @@ export default function Expense() {
                   </label>
                   <div className="relative mt-3 border-b border-gray-200 dark:border-gray-600">
                     <select
-                      value={form.category}
-                      onChange={handleChange("category")}
+                      value={form.categoryId}
+                      onChange={handleChange("categoryId")}
                       className="w-full appearance-none bg-transparent py-3 text-lg font-medium text-gray-900 dark:text-white focus:outline-none"
                       aria-label="Select category"
                     >
-                      {CATEGORY_OPTIONS[form.mode].map((category) => (
-                        <option key={category} value={category}>
-                          {category}
+                      {categories.map((category) => (
+                        <option key={category.id} value={category.id}>
+                          {category.name}
                         </option>
                       ))}
                     </select>
@@ -860,7 +833,24 @@ export default function Expense() {
 
                 <div>
                   <label className="text-sm uppercase tracking-[0.3em] text-gray-400 dark:text-gray-500">
-                    Descriptions
+                    Date
+                  </label>
+                  <div className="mt-3 border-b border-gray-200 dark:border-gray-600">
+                    <input
+                      type="date"
+                      value={form.date}
+                      onChange={handleChange("date")}
+                      className="w-full bg-transparent py-3 text-lg font-medium text-gray-900 dark:text-white focus:outline-none"
+                    />
+                  </div>
+                  {errors.date && (
+                    <p className="mt-2 text-xs text-red-500">{errors.date}</p>
+                  )}
+                </div>
+
+                <div>
+                  <label className="text-sm uppercase tracking-[0.3em] text-gray-400 dark:text-gray-500">
+                    Description
                   </label>
                   <div className="mt-3 border-b border-gray-200 dark:border-gray-600">
                     <textarea
