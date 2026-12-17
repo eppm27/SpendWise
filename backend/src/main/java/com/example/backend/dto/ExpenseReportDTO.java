@@ -4,6 +4,14 @@ import java.math.BigDecimal;
 
 public class ExpenseReportDTO {
 
+    private String currency = "AUD";
+    public String getCurrency() { return currency; }
+
+    public ExpenseReportDTO(Integer year, Integer periodValue, String categoryName, BigDecimal totalAmount, String currency) {
+        this(year, periodValue, categoryName, totalAmount);
+        this.currency = currency;
+    }
+
     private Integer year;
     private Integer periodValue;   // week or month
     private String categoryName;

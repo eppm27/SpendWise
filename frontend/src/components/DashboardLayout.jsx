@@ -1,14 +1,46 @@
-import React from "react";
-import { Outlet } from "react-router-dom";
-import SideBar from "./SideBar";
-
+import { useState } from "react";
+import { Outlet, useLocation } from "react-router-dom";
+import { useAuth } from "../context/AuthContext";
+import Header from "./Header";
+import "../pockets.css";
 export default function DashboardLayout() {
+  const { user } = useAuth();
+  const { pathname } = useLocation();
+  const key = "spendwise.preferences." + user?.id;
+  const [prefs, update] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem(key)) || {};
+    } catch {
+      return {};
+    }
+  });
+  function save(change) {
+    const next = { ...prefs, ...change };
+    update(next);
+    try {
+      localStorage.setItem(key, JSON.stringify(next));
+    } catch {
+      /* Keep the preference in memory if storage is unavailable. */
+    }
+  }
+  const currency = prefs.currency || "AUD";
   return (
-    <div className="flex h-screen bg-gray-50 dark:bg-gray-900 transition-colors duration-200">
-      <SideBar />
-      <div className="flex-1 p-8 overflow-auto">
-        <Outlet />
+    <>
+      <Header member currency={currency} />
+      <div
+        data-wallet={prefs.color}
+        data-paper={prefs.paper}
+        className={"ledger-page page-" + pathname.slice(1)}
+      >
+        <Outlet
+          context={{
+            currency,
+            setCurrency: (currency) => save({ currency }),
+            prefs,
+            save,
+          }}
+        />
       </div>
-    </div>
+    </>
   );
 }

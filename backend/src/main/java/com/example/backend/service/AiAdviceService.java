@@ -26,12 +26,17 @@ public class AiAdviceService {
     private final GeminiClient gemini;
     private final ObjectMapper om = new ObjectMapper();
 
-    private static final String CURRENCY = "AUD";
+    @org.springframework.beans.factory.annotation.Value("${gemini.apiKey:}")
+    private String apiKey;
 
     public Map<String,Object> generate(Integer userId, YearMonth ym, String languageTag) {
+        return generate(userId, ym, languageTag, "AUD");
+    }
+
+    public Map<String,Object> generate(Integer userId, YearMonth ym, String languageTag, String currency) {
         int year = ym.getYear();
         int month = ym.getMonthValue();
-        var rows = expenseRepo.findMonthlySpend(userId, year, month);
+        var rows = expenseRepo.findMonthlySpend(userId, currency, year, month);
 
         BigDecimal total = rows.stream()
                 .map(ExpenseRecordRepository.CategorySpend::getAmount)
@@ -66,15 +71,18 @@ public class AiAdviceService {
         snap.setMonth(monthStr);
         snap.setTotalsByCategoryJson(totalsJson);
         snap.setTotalSpending(total);
-        snap.setCurrency(CURRENCY);
+        snap.setCurrency(currency);
         snapshotRepo.save(snap);
 
         String llmJson;
+        boolean fallback = false;
         try {
-            llmJson = gemini.generateAdviceJson(monthStr, CURRENCY, total, totals, languageTag);
+            if (apiKey.isBlank()) throw new IllegalStateException();
+            llmJson = gemini.generateAdviceJson(monthStr, currency, total, totals, languageTag);
         } catch (Exception ex) {
+            fallback = true;
             llmJson = """
-                {"summary":"System is busy. Generated brief suggestions using rules.",
+                {"summary":"General tips based on spending rules.",
                  "bullets":[
                    {"title":"Set limits for high-spending categories","detail":"Start with a fixed weekly budget"},
                    {"title":"Schedule regular reviews","detail":"Review non-essential spending weekly"}
@@ -82,9 +90,10 @@ public class AiAdviceService {
         }
 
         Map<String,Object> content = readJson(llmJson);
+        content.put("source", fallback ? "rules" : "gemini");
         content.put("month", monthStr);
         content.put("language", languageTag);
-        content.put("currency", CURRENCY);
+        content.put("currency", currency);
         content.put("totalSpending", total);
         content.put("totalsByCategory", totals);
 

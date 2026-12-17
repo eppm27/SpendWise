@@ -18,6 +18,8 @@ public class ExpenseRecordDTO {
     private String currency;
     private LocalDate expenseDate;
     private String description;
+    private String merchant;
+    private String frequency;
     private Boolean isRecurring;
     private Integer recurringScheduleId;
     private String paymentMethod;

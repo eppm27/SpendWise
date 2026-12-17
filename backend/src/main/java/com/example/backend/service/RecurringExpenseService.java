@@ -43,7 +43,11 @@ public class RecurringExpenseService {
         // 2) 严格匹配：只有 nextRunDate == expenseDate 的计划才推进
         RecurringExpenseSchedule exact =
                 candidates.stream()
-                        .filter(s -> expenseDate.equals(s.getNextRunDate()))
+                        .filter(s -> expenseDate.equals(s.getNextRunDate())
+                                && java.util.Objects.equals(s.getCurrency(), savedRecord.getCurrency())
+                                && java.util.Objects.equals(s.getMerchant(), savedRecord.getMerchant())
+                                && java.util.Objects.equals(s.getDescription(), savedRecord.getDescription())
+                                && java.util.Objects.equals(s.getAmount(), savedRecord.getAmount()))
                         .min(Comparator.comparing(RecurringExpenseSchedule::getNextRunDate))
                         .orElse(null);
 
@@ -60,15 +64,28 @@ public class RecurringExpenseService {
         s.setCurrency(savedRecord.getCurrency());
         s.setPaymentMethod(savedRecord.getPaymentMethod());
         s.setNotes(savedRecord.getNotes());
+        s.setMerchant(savedRecord.getMerchant());
+        s.setDescription(savedRecord.getDescription());
         s.setFrequency(freq);
         s.setStartDate(expenseDate);
         s.setEndDate(null);
-        s.setNextRunDate(nextRunAfter(s, expenseDate));
+        LocalDate next = nextRunAfter(s, expenseDate);
+        while (next.isBefore(LocalDate.now(ZONE))) next = nextRunAfter(s, next);
+        s.setNextRunDate(next);
         scheduleRepo.save(s);
 
         savedRecord.setIsRecurring(Boolean.TRUE);
         savedRecord.setRecurringSchedule(s);
         expenseRepo.save(savedRecord);
+    }
+
+    public void updateFuture(RecurringExpenseSchedule schedule, ExpenseRecord record) {
+        schedule.setAmount(record.getAmount());
+        schedule.setCurrency(record.getCurrency());
+        schedule.setCategory(record.getCategory());
+        schedule.setMerchant(record.getMerchant());
+        schedule.setDescription(record.getDescription());
+        scheduleRepo.save(schedule);
     }
 
     private void bindAndAdvance(ExpenseRecord rec, RecurringExpenseSchedule s) {
@@ -81,28 +98,33 @@ public class RecurringExpenseService {
         scheduleRepo.save(s);
     }
 
-    /** 定时任务：每天 00:05 执行到期计划 */
-    @Scheduled(cron = "0 5 0 * * *", zone = "Australia/Sydney")
+    /** Catch up missed dates after a restart, with a bounded batch per schedule. */
+    @Transactional
+    @Scheduled(fixedDelayString = "${spendwise.schedule-delay:900000}", initialDelayString = "${spendwise.schedule-start:30000}")
     public void processDueSchedules() {
         LocalDate today = LocalDate.now(ZONE);
         List<RecurringExpenseSchedule> due = scheduleRepo.findDueNoStatus(today);
 
         for (RecurringExpenseSchedule s : due) {
-            ExpenseRecord rec = new ExpenseRecord();
-            rec.setUser(s.getUser());
-            rec.setCategory(s.getCategory());
-            rec.setAmount(s.getAmount());
-            rec.setCurrency(s.getCurrency());
-            rec.setExpenseDate(s.getNextRunDate());
-            rec.setDescription(buildAutoDescription(s));
-            rec.setNotes(s.getNotes());
-            rec.setPaymentMethod(s.getPaymentMethod());
-            rec.setIsRecurring(Boolean.TRUE);
-            rec.setRecurringSchedule(s);
-            expenseRepo.save(rec);
+            for (int i=0; i<31 && !s.getNextRunDate().isAfter(today)
+                    && (s.getEndDate()==null || !s.getNextRunDate().isAfter(s.getEndDate())); i++) {
+                ExpenseRecord rec = new ExpenseRecord();
+                rec.setUser(s.getUser());
+                rec.setCategory(s.getCategory());
+                rec.setAmount(s.getAmount());
+                rec.setCurrency(s.getCurrency());
+                rec.setExpenseDate(s.getNextRunDate());
+                rec.setMerchant(s.getMerchant());
+                rec.setDescription(s.getDescription() == null ? buildAutoDescription(s) : s.getDescription());
+                rec.setNotes(s.getNotes());
+                rec.setPaymentMethod(s.getPaymentMethod());
+                rec.setIsRecurring(Boolean.TRUE);
+                rec.setRecurringSchedule(s);
+                expenseRepo.save(rec);
 
-            s.setLastRunAt(LocalDateTime.now(ZONE));
-            s.setNextRunDate(nextRunAfter(s, s.getNextRunDate()));
+                s.setLastRunAt(LocalDateTime.now(ZONE));
+                s.setNextRunDate(nextRunAfter(s, s.getNextRunDate()));
+            }
             scheduleRepo.save(s);
         }
     }
@@ -169,7 +191,7 @@ public class RecurringExpenseService {
     }
 
     private String buildAutoDescription(RecurringExpenseSchedule s) {
-        String cat = (s.getCategory() != null && s.getCategory().getCategoryName() != null)
+        String cat = (s.getCategory() != null && s.getCategory().displayName() != null)
                 ? s.getCategory().getCategoryName() : "Recurring";
         return "[Auto] " + cat + " / " + s.getFrequency().name();
     }

@@ -10,6 +10,13 @@ const api = axios.create({
   },
 });
 
+api.interceptors.response.use(response=>response,error=>{
+  if(error.response?.status===401 && /^\/api\/(records|wallet|goals|users|achievements|suggestions)(\/|$)/.test(error.config?.url)){
+    window.dispatchEvent(new Event("spendwise:expired"));
+  }
+  return Promise.reject(error);
+});
+
 // Authentication related APIs
 export const authService = {
   login: (identifier, password) => {
@@ -159,10 +166,10 @@ export const goalsService = {
 
 // ai suggestions api
 export const aiSuggestionsService = {
-  generateSuggestions: (month = null) => {
+  generateSuggestions: (month = null,currency="AUD") => {
     // format of month: "YYYY-MM"
     const params = month ? { month } : {};
-    return api.post("/api/suggestions/generate", null, { params, timeout: 90000 });
+    return api.post("/api/suggestions/"+currency, null, { params, timeout: 90000 });
   },
 };
 

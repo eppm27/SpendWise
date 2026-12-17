@@ -17,6 +17,14 @@ public record SpendingGoalProgressDTO(
         String health,               // ON_TRACK / AT_RISK / OVERSPENT
         String alertLevel,           // NONE / WARNING / OVER_BUDGET
         int warningThreshold,        // 80
-        int overBudgetThreshold      // 100
-) {}
+        int overBudgetThreshold,
+        String currency, String goalName, boolean rollover, Integer categoryId
+) {
+    public SpendingGoalProgressDTO(Long id, String category, String period, LocalDate start, LocalDate end,
+            BigDecimal target, BigDecimal spent, BigDecimal remaining, double percent, long days,
+            String health, String alert, int warning, int over) {
+        this(id, category, period, start, end, target, spent, remaining, percent, days,
+                health, alert, warning, over, "AUD", category, false, null);
+    }
+}
 

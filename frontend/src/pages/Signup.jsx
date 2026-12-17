@@ -1,9 +1,10 @@
 import React, { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useOutletContext } from "react-router-dom";
 import { FaEye, FaEyeSlash } from "react-icons/fa";
 
 export default function Signup() {
   const navigate = useNavigate();
+  const { setRegistration } = useOutletContext();
   const [username, setUsername] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -40,28 +41,19 @@ export default function Signup() {
 
     setLoading(true);
 
-    // Pass user data to security questions page
-    setTimeout(() => {
-      navigate("/security-questions", {
-        state: {
-          username,
-          email,
-          password,
-          phoneNumber,
-        },
-      });
-      setLoading(false);
-    }, 500);
+    setRegistration({ username, email, password, phoneNumber });
+    navigate("/security-questions");
   };
 
   return (
     <div className="flex items-center justify-center min-h-screen bg-gray-50 dark:bg-gray-900 transition-colors duration-200">
       <div className="w-full max-w-md p-8 space-y-5 bg-white dark:bg-gray-800 rounded-lg shadow-md animate-fade-in transition-colors duration-200">
         <div className="text-center">
-          <h1 className="text-3xl font-bold text-gray-800 dark:text-white transition-colors duration-200">Create Account</h1>
+          <h1 className="text-3xl font-bold text-gray-800 dark:text-white transition-colors duration-200">
+            Create account
+          </h1>
           <p className="mt-2 text-gray-600 dark:text-gray-300 transition-colors duration-200">
-            Create an account so you can start your financial journey
-            today.
+            Save expenses and budgets in your own wallet.
           </p>
         </div>
 
@@ -83,6 +75,7 @@ export default function Signup() {
                 type="text"
                 required
                 className="w-full px-3 py-3 border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-white rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 dark:focus:ring-blue-400 transition-colors duration-200"
+                aria-label="Username"
                 placeholder="Username"
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
@@ -99,6 +92,7 @@ export default function Signup() {
                 type="email"
                 required
                 className="w-full px-3 py-3 border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-white rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 dark:focus:ring-blue-400 transition-colors duration-200"
+                aria-label="Email"
                 placeholder="Email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
@@ -114,6 +108,7 @@ export default function Signup() {
                 name="phoneNumber"
                 type="tel"
                 className="w-full px-3 py-3 border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-white rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 dark:focus:ring-blue-400 transition-colors duration-200"
+                aria-label="Phone Number (Optional)"
                 placeholder="Phone Number (Optional)"
                 value={phoneNumber}
                 onChange={(e) => setPhoneNumber(e.target.value)}
@@ -130,6 +125,7 @@ export default function Signup() {
                 type={showPassword ? "text" : "password"}
                 required
                 className="w-full px-3 py-3 border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-white rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 dark:focus:ring-blue-400 transition-colors duration-200"
+                aria-label="Password"
                 placeholder="Password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
@@ -137,6 +133,7 @@ export default function Signup() {
               <button
                 type="button"
                 className="absolute inset-y-0 right-0 pr-3 flex items-center text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 focus:outline-none transition-colors duration-200"
+                aria-label={showPassword ? "Hide password" : "Show password"}
                 onClick={togglePasswordVisibility}
               >
                 {showPassword ? (
@@ -157,6 +154,7 @@ export default function Signup() {
                 type={showConfirmPassword ? "text" : "password"}
                 required
                 className="w-full px-3 py-3 border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-white rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 dark:focus:ring-blue-400 transition-colors duration-200"
+                aria-label="Confirm Password"
                 placeholder="Confirm Password"
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
@@ -164,6 +162,11 @@ export default function Signup() {
               <button
                 type="button"
                 className="absolute inset-y-0 right-0 pr-3 flex items-center text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 focus:outline-none transition-colors duration-200"
+                aria-label={
+                  showConfirmPassword
+                    ? "Hide confirmation password"
+                    : "Show confirmation password"
+                }
                 onClick={toggleConfirmPasswordVisibility}
               >
                 {showConfirmPassword ? (
@@ -213,8 +216,11 @@ export default function Signup() {
         <div className="text-center mt-4">
           <p className="text-sm text-gray-600 dark:text-gray-300 transition-colors duration-200">
             Already have an account?{" "}
-            <Link to="/login" className="text-blue-600 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-300 transition-colors duration-200">
-              Login here
+            <Link
+              to="/login"
+              className="text-blue-600 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-300 transition-colors duration-200"
+            >
+              Sign in
             </Link>
           </p>
         </div>

@@ -20,7 +20,7 @@ public class SessionUserResolver {
     public User getCurrentUser(HttpSession session) {
         UserDTO dto = (UserDTO) session.getAttribute(SessionKeys.USER_DTO);
         if (dto == null) {
-            throw new IllegalStateException("User not logged in.");
+            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.UNAUTHORIZED);
         }
         return userRepository.findById(dto.getId())
                 .orElseThrow(() -> new EntityNotFoundException("User not found."));

@@ -339,4 +339,36 @@ public class SpendingGoalServiceTest {
         assertEquals("NONE", dto.alertLevel());
         assertTrue(dto.progressPercent() < 80.0);
     }
+
+    @Test
+    void monthlyRenewalOnlyCountsMatchingCurrencyInCurrentPeriod() {
+        var goal = new SpendingGoal();
+        goal.setUser(user);
+        goal.setGoalId(55L);
+        goal.setCategory(category);
+        goal.setPeriod(GoalPeriod.MONTHLY);
+        goal.setCurrency("EUR");
+        goal.setTargetAmount(new BigDecimal("100.00"));
+        goal.setRollover(true);
+        var first = LocalDate.now().withDayOfMonth(1);
+        goal.setStartDate(first.minusMonths(1));
+        goal.setEndDate(first.minusDays(1));
+        var last = first.plusMonths(1).minusDays(1);
+        when(goalRepo.findById(55L)).thenReturn(Optional.of(goal));
+        when(expenseRepo.sumForCurrency("EUR", user, first, last, 10)).thenReturn(new BigDecimal("12.50"));
+        var result = service.getProgressForGoal(55L, user);
+        assertEquals(first, result.startDate());
+        assertEquals(last, result.endDate());
+        assertEquals("EUR", result.currency());
+        assertEquals(new BigDecimal("87.50"), result.remainingAmount());
+    }
+
+    @Test
+    void anotherAccountCannotRemoveAGoal() {
+        var goal = new SpendingGoal();
+        goal.setUser(user);
+        when(goalRepo.findById(55L)).thenReturn(Optional.of(goal));
+        assertThrows(jakarta.validation.ValidationException.class, () -> service.delete(new User(2), 55L));
+        verify(goalRepo, never()).delete(any(SpendingGoal.class));
+    }
 }

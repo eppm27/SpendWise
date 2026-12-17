@@ -67,7 +67,7 @@ export default function CurrencyConversion() {
         if (!controller.signal.aborted) {
           setError(error.response?.status === 401
             ? "Please sign in again to convert currencies."
-            : "Currency conversion is temporarily unavailable. Please try again.");
+            : error.response?.status===503 ? "Live rates are unavailable. The server needs a UniRate API key." : "Currency conversion is temporarily unavailable. Please try again.");
         }
       } finally {
         if (!controller.signal.aborted) setIsLoading(false);
@@ -108,14 +108,14 @@ export default function CurrencyConversion() {
     <div className="max-w-4xl mx-auto">
       <div className="mb-10 flex flex-col gap-2">
         <span className="text-sm uppercase tracking-[0.3em] text-gray-400 dark:text-gray-500 transition-colors duration-200">Tools</span>
-        <h1 className="text-3xl font-semibold text-gray-900 dark:text-white transition-colors duration-200">Currency Conversion</h1>
+        <h1 className="text-3xl font-semibold text-gray-900 dark:text-white transition-colors duration-200">Currency converter</h1>
         <p className="text-gray-500 dark:text-gray-400 transition-colors duration-200">
           Quickly translate amounts between supported currencies using live market data.
         </p>
       </div>
 
       <div className="grid gap-6 lg:grid-cols-3">
-        <section className="rounded-3xl border border-gray-100 dark:border-gray-700 bg-white dark:bg-gray-800 p-6 shadow-sm lg:col-span-2 transition-colors duration-200">
+        <section className="ledger-sheet rounded-3xl border border-gray-100 dark:border-gray-700 bg-white dark:bg-gray-800 p-6 shadow-sm lg:col-span-2 transition-colors duration-200">
           <form className="space-y-6" onSubmit={(event) => event.preventDefault()}>
             <div className="grid gap-6 sm:grid-cols-2">
               <div>

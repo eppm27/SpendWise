@@ -90,15 +90,15 @@ public interface ExpenseRecordRepository extends JpaRepository<ExpenseRecord, In
 
     // Weekly report for a specific year + week
     @Query("SELECT new com.example.backend.dto.ExpenseReportDTO(" +
-            "CAST(YEAR(e.expenseDate) AS integer), " +
+            "CAST(FUNCTION('date_part', 'isoyear', e.expenseDate) AS integer), " +
             "CAST(FUNCTION('date_part', 'week', e.expenseDate) AS integer), " +
-            "c.categoryName, " +
-            "SUM(e.amount)) " +
+            "COALESCE(c.label, c.categoryName), " +
+            "SUM(e.amount), e.currency) " +
             "FROM ExpenseRecord e JOIN e.category c " +
             "WHERE e.user.user_id = :userId " +
-            "AND YEAR(e.expenseDate) = :year " +
+            "AND CAST(FUNCTION('date_part', 'isoyear', e.expenseDate) AS integer) = :year " +
             "AND CAST(FUNCTION('date_part', 'week', e.expenseDate) AS integer) = :week " +
-            "GROUP BY YEAR(e.expenseDate), CAST(FUNCTION('date_part', 'week', e.expenseDate) AS integer), c.categoryName")
+            "GROUP BY FUNCTION('date_part', 'isoyear', e.expenseDate), CAST(FUNCTION('date_part', 'week', e.expenseDate) AS integer), COALESCE(c.label, c.categoryName), e.currency")
     List<ExpenseReportDTO> getWeeklyReportFor(
             @Param("userId") Integer userId,
             @Param("year") Integer year,
@@ -106,12 +106,12 @@ public interface ExpenseRecordRepository extends JpaRepository<ExpenseRecord, In
 
     // Monthly report for a specific year + month
     @Query("SELECT new com.example.backend.dto.ExpenseReportDTO(" +
-            "YEAR(e.expenseDate), MONTH(e.expenseDate), c.categoryName, SUM(e.amount)) " +
+            "YEAR(e.expenseDate), MONTH(e.expenseDate), COALESCE(c.label, c.categoryName), SUM(e.amount), e.currency) " +
             "FROM ExpenseRecord e JOIN e.category c " +
             "WHERE e.user.user_id = :userId " +
             "AND YEAR(e.expenseDate) = :year " +
             "AND MONTH(e.expenseDate) = :month " +
-            "GROUP BY YEAR(e.expenseDate), MONTH(e.expenseDate), c.categoryName")
+            "GROUP BY YEAR(e.expenseDate), MONTH(e.expenseDate), COALESCE(c.label, c.categoryName), e.currency")
     List<ExpenseReportDTO> getMonthlyReportFor(
             @Param("userId") Integer userId,
             @Param("year") Integer year,
@@ -119,11 +119,11 @@ public interface ExpenseRecordRepository extends JpaRepository<ExpenseRecord, In
 
     // Yearly report for a specific year
     @Query("SELECT new com.example.backend.dto.ExpenseReportDTO(" +
-            "YEAR(e.expenseDate), NULL, c.categoryName, SUM(e.amount)) " +
+            "YEAR(e.expenseDate), NULL, COALESCE(c.label, c.categoryName), SUM(e.amount), e.currency) " +
             "FROM ExpenseRecord e JOIN e.category c " +
             "WHERE e.user.user_id = :userId " +
             "AND YEAR(e.expenseDate) = :year " +
-            "GROUP BY YEAR(e.expenseDate), c.categoryName")
+            "GROUP BY YEAR(e.expenseDate), COALESCE(c.label, c.categoryName), e.currency")
     List<ExpenseReportDTO> getYearlyReportFor(
             @Param("userId") Integer userId,
             @Param("year") Integer year);
@@ -134,14 +134,15 @@ public interface ExpenseRecordRepository extends JpaRepository<ExpenseRecord, In
         java.math.BigDecimal getAmount();
     }
 
-    @Query("select c.categoryId as categoryId, c.categoryName as categoryName, sum(e.amount) as amount " +
+    @Query("select c.categoryId as categoryId, coalesce(c.label, c.categoryName) as categoryName, sum(e.amount) as amount " +
             "from ExpenseRecord e join e.category c " +
             "where e.user.user_id = :userId " +
-            "and YEAR(e.expenseDate) = :year " +
+            "and e.currency = :currency and YEAR(e.expenseDate) = :year " +
             "and MONTH(e.expenseDate) = :month " +
-            "group by c.categoryId, c.categoryName")
+            "group by c.categoryId, coalesce(c.label, c.categoryName)")
     java.util.List<CategorySpend> findMonthlySpend(
             @Param("userId") Integer userId,
+            @Param("currency") String currency,
             @Param("year") Integer year,
             @Param("month") Integer month);
 
@@ -149,16 +150,20 @@ public interface ExpenseRecordRepository extends JpaRepository<ExpenseRecord, In
     @Query("""
         SELECT COALESCE(SUM(e.amount), 0)
         FROM ExpenseRecord e
-        WHERE e.user = :user
+        WHERE e.user = :user AND e.currency = :currency
           AND e.expenseDate BETWEEN :start AND :end
           AND (:categoryId IS NULL OR e.category.categoryId = :categoryId)
     """)
-    BigDecimal sumByUserAndWindowAndCategoryId(
+    BigDecimal sumForCurrency(@Param("currency") String currency,
             @Param("user") User user,
             @Param("start") LocalDate start,
             @Param("end") LocalDate end,
             @Param("categoryId") Integer categoryId
     );
+
+    default BigDecimal sumByUserAndWindowAndCategoryId(User user, LocalDate start, LocalDate end, Integer categoryId) {
+        return sumForCurrency("AUD", user, start, end, categoryId);
+    }
 
     @Query("SELECT COUNT(e) FROM ExpenseRecord e WHERE e.user.user_id = :userId")
     long countRecordsByUserId(@Param("userId") Integer userId);

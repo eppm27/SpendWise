@@ -1,11 +1,11 @@
 import React, { useState, useEffect } from "react";
-import { useNavigate, useLocation, Link } from "react-router-dom";
+import { useNavigate, useOutletContext, Link } from "react-router-dom";
 import { securityQuestionsService, registerService } from "../services/api";
 
 export default function SecurityQuestions() {
   const navigate = useNavigate();
-  const location = useLocation();
-  const userData = location.state;
+  const { registration: userData } = useOutletContext();
+  const [attempt, retry] = useState(0);
 
   const [questions, setQuestions] = useState([]);
   const [selectedQuestionId, setSelectedQuestionId] = useState("");
@@ -15,7 +15,12 @@ export default function SecurityQuestions() {
   const [error, setError] = useState("");
 
   useEffect(() => {
-    if (!userData || !userData.username || !userData.email || !userData.password) {
+    if (
+      !userData ||
+      !userData.username ||
+      !userData.email ||
+      !userData.password
+    ) {
       navigate("/signup");
       return;
     }
@@ -32,14 +37,16 @@ export default function SecurityQuestions() {
         setQuestions(availableQuestions);
       } catch (err) {
         console.error("Failed to fetch security questions:", err);
-        setError("Unable to load security questions right now. Please try again later.");
+        setError(
+          "Unable to load security questions right now. Please try again later.",
+        );
       } finally {
         setFetchingQuestions(false);
       }
     };
 
     fetchQuestions();
-  }, [userData, navigate]);
+  }, [userData, navigate, attempt]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -47,6 +54,10 @@ export default function SecurityQuestions() {
     setLoading(true);
 
     try {
+      if (!answer.trim()) {
+        setError("Enter an answer.");
+        return;
+      }
       const registerData = {
         username: userData.username,
         email: userData.email,
@@ -63,7 +74,11 @@ export default function SecurityQuestions() {
       });
     } catch (err) {
       console.error("Registration failed:", err);
-      const message = err.response?.data || "Registration failed. Please try again.";
+      const message =
+        (typeof err.response?.data === "string"
+          ? err.response.data
+          : err.response?.data?.message) ||
+        "Registration failed. Please try again.";
       setError(message);
     } finally {
       setLoading(false);
@@ -75,7 +90,9 @@ export default function SecurityQuestions() {
       <div className="flex items-center justify-center min-h-screen bg-gray-50 dark:bg-gray-950">
         <div className="text-center">
           <div className="mx-auto h-12 w-12 rounded-full border-2 border-gray-300 border-t-gray-800 dark:border-gray-700 dark:border-t-white animate-spin"></div>
-          <p className="mt-4 text-gray-600 dark:text-gray-300">Loading security questions...</p>
+          <p className="mt-4 text-gray-600 dark:text-gray-300">
+            Loading security questions...
+          </p>
         </div>
       </div>
     );
@@ -85,10 +102,12 @@ export default function SecurityQuestions() {
     return (
       <div className="flex items-center justify-center min-h-screen bg-gray-50 dark:bg-gray-950 px-4">
         <div className="w-full max-w-md rounded-xl bg-white dark:bg-gray-900 p-8 shadow-md text-center">
-          <h1 className="text-2xl font-semibold text-gray-800 dark:text-gray-100">Security Questions</h1>
+          <h1 className="text-2xl font-semibold text-gray-800 dark:text-gray-100">
+            Security Questions
+          </h1>
           <p className="mt-4 text-sm text-red-600 dark:text-red-400">{error}</p>
           <button
-            onClick={() => window.location.reload()}
+            onClick={() => retry(attempt + 1)}
             className="mt-6 inline-flex items-center justify-center rounded-md bg-gray-800 px-4 py-2 text-sm font-medium text-white hover:bg-gray-700 focus:outline-none focus:ring-2 focus:ring-gray-500 focus:ring-offset-2 dark:bg-gray-100 dark:text-gray-900 dark:hover:bg-gray-200"
           >
             Retry
@@ -102,7 +121,9 @@ export default function SecurityQuestions() {
     <div className="flex items-center justify-center min-h-screen bg-gray-50 dark:bg-gray-950 px-4">
       <div className="w-full max-w-xl rounded-xl bg-white dark:bg-gray-900 shadow-md p-8">
         <div className="text-center mb-6">
-          <h1 className="text-2xl md:text-3xl font-bold text-gray-800 dark:text-gray-100">Security Question</h1>
+          <h1 className="text-2xl md:text-3xl font-bold text-gray-800 dark:text-gray-100">
+            Security Question
+          </h1>
           <p className="mt-2 text-gray-600 dark:text-gray-300">
             Choose a security question to help recover your account if needed.
           </p>
@@ -136,6 +157,7 @@ export default function SecurityQuestions() {
               </select>
               <input
                 type="text"
+                aria-label="Security answer"
                 placeholder="Your answer"
                 value={answer}
                 onChange={(e) => setAnswer(e.target.value)}
@@ -157,8 +179,11 @@ export default function SecurityQuestions() {
         <div className="text-center mt-4">
           <p className="text-sm text-gray-600 dark:text-gray-300">
             Already have an account?{" "}
-            <Link to="/login" className="text-blue-600 hover:text-blue-800 dark:text-blue-400 dark:hover:text-blue-300">
-              Login here
+            <Link
+              to="/login"
+              className="text-blue-600 hover:text-blue-800 dark:text-blue-400 dark:hover:text-blue-300"
+            >
+              Sign in
             </Link>
           </p>
         </div>

@@ -43,6 +43,8 @@ public class RecurringExpenseSchedule {
 
     @Column(length = 1024)
     private String notes;
+    private String merchant;
+    private String description;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 16)

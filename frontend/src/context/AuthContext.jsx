@@ -37,6 +37,9 @@ export function AuthProvider({ children }) {
     };
 
     checkAuth();
+    const expired=()=>{setUser(null);setIsAuthenticated(false);localStorage.removeItem("hasSession")};
+    window.addEventListener("spendwise:expired",expired);
+    return ()=>window.removeEventListener("spendwise:expired",expired);
   }, []);
 
   // Login method
@@ -64,7 +67,6 @@ export function AuthProvider({ children }) {
       // Set session indicator
       localStorage.setItem('hasSession', 'true');
       
-      console.log("Login successful, user data:", userData);
       
       return loginResponse;
     } catch (error) {

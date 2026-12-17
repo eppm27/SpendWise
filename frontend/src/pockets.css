@@ -1,0 +1,322 @@
+.book,
+.stub,
+.slip,
+.slip form,
+.book form {
+  display: grid;
+  gap: 18px;
+  align-content: start;
+}
+.book {
+  margin: auto;
+  width: 100%;
+  min-width: 0;
+}
+.book > * {
+  min-width: 0;
+}
+.line,
+.figures {
+  display: flex;
+  gap: 12px;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.line > * {
+  min-width: 0;
+  max-width: 100%;
+}
+.pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+}
+.stub,
+.slip {
+  padding: clamp(18px, 3vw, 34px);
+  background: var(--sheet);
+  border: 1px solid var(--rule);
+  color: var(--ink);
+  border-radius: 5px;
+  box-shadow: 0 6px 15px #19181809;
+  overflow-wrap: anywhere;
+}
+.stub {
+  position: relative;
+  margin-bottom: 15px;
+}
+.stub:after {
+  content: "";
+  position: absolute;
+  bottom: -10px;
+  inset-inline: 0;
+  height: 10px;
+  background:
+    linear-gradient(135deg, var(--sheet) 50%, transparent 51%) 0 0/16px 10px,
+    linear-gradient(225deg, var(--sheet) 50%, transparent 51%) 0 0/16px 10px;
+}
+.stub > h2,
+.slip > .line:first-child,
+.ticket {
+  padding-bottom: 12px;
+  border-bottom: 1px dashed var(--rule);
+}
+.slip {
+  margin: auto;
+  width: min(94%, 510px);
+  max-height: 90dvh;
+  overflow: auto;
+  border-top: 8px solid #2449ec;
+}
+.slip:not([open]) {
+  display: none;
+}
+.slip::backdrop {
+  background: #14152275;
+  backdrop-filter: blur(4px);
+}
+.slip .line button[aria-label="Close"] {
+  font-size: 28px;
+}
+.ledger-page :is(.stub, .slip, .book) h2 {
+  font-size: clamp(20px, 3vw, 26px);
+  font-weight: 700;
+  letter-spacing: -0.04em;
+}
+.ledger-page
+  :is(.book, .slip, .stub)
+  :is(input:not([type="checkbox"], [type="color"]), select),
+.currency-choice {
+  border: 1px solid var(--rule);
+  border-radius: 7px;
+  padding: 10px 12px;
+  background: var(--sheet);
+  color: var(--ink);
+  min-width: 0;
+  max-width: 100%;
+  font: inherit;
+}
+.ledger-page
+  :is(.book, .slip)
+  label
+  > :is(input:not([type="checkbox"]), select) {
+  display: block;
+  width: 100%;
+  margin-top: 5px;
+}
+.ledger-page .ink {
+  background: var(--ink);
+  color: var(--sheet);
+  border-radius: 40px;
+  padding: 12px 20px;
+  font-size: 14px;
+  font-weight: 650;
+}
+.ledger-page .ink:hover {
+  background: #2547eb;
+  color: white;
+}
+.ledger-page button:disabled {
+  opacity: 0.55;
+}
+.under {
+  font-size: 14px;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  padding-block: 6px;
+}
+.ledger-page :is(.book, .slip, .stub) :is(small, label),
+.figures p {
+  font: 13px/1.5 var(--type);
+  color: var(--muted);
+}
+.figures b,
+.ticket small {
+  display: block;
+}
+.figures b {
+  color: var(--ink);
+  font: 700 23px Arial;
+}
+.ledger-page summary {
+  cursor: pointer;
+  padding: 10px 0;
+  font-weight: 600;
+}
+.ticket summary {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  align-items: center;
+}
+.ticket summary:after {
+  content: "+";
+}
+.ticket[open] summary:after {
+  content: "−";
+}
+.ticket summary b {
+  margin-left: auto;
+  font: 600 15px var(--type);
+}
+.ticket summary span {
+  padding-left: 12px;
+  border-left: 5px solid #ff916a;
+}
+.ticket:nth-child(3n) summary span {
+  border-color: #cac2ff;
+}
+.ticket:nth-child(3n + 1) summary span {
+  border-color: #cadf69;
+}
+.ledger-page progress {
+  width: 100%;
+  accent-color: #2547eb;
+  mask: repeating-linear-gradient(90deg, #000 0 7px, transparent 7px 10px);
+}
+.pocket {
+  border-top: 12px solid;
+  border-radius: 16px 16px 4px 4px;
+}
+.calendar {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+  text-align: center;
+  font: 14px var(--type);
+}
+.calendar div {
+  border: 1px dashed var(--rule);
+  padding: 10px 1px;
+}
+.calendar .spent {
+  background: #cac2ff;
+  color: #181818;
+}
+.ledger-page .calendar small {
+  display: block;
+  color: inherit;
+  font-size: 12px;
+  min-height: 18px;
+}
+[data-wallet="moss"] .sw-wallet {
+  filter: hue-rotate(-90deg);
+}
+[data-wallet="plum"] .sw-wallet {
+  filter: hue-rotate(50deg);
+}
+[data-paper="rose"] :is(.sw-paper, .stub) {
+  background-color: #ffede8;
+  color: #241e1b;
+  --sheet: #ffede8;
+  --ink: #241e1b;
+  --muted: #64504e;
+}
+[data-paper="mint"] :is(.sw-paper, .stub) {
+  background-color: #ecf7e7;
+  color: #18271e;
+  --sheet: #ecf7e7;
+  --ink: #18271e;
+  --muted: #415646;
+}
+.ledger-page [role="alert"] {
+  color: var(--blue);
+  font-weight: 600;
+}
+.page-suggestions .ledger-note {
+  transform: rotate(-0.4deg);
+  box-shadow: 0 4px 0 #25251c10;
+}
+.page-achievements .grid > div {
+  border: 3px double var(--muted);
+  border-radius: 15px;
+}
+@media (max-width: 620px) {
+  .book > .pair,
+  .slip .pair {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+  .calendar {
+    gap: 2px;
+  }
+  .ledger-page .calendar small {
+    font-size: 10px;
+  }
+  .ticket summary b {
+    font-size: 13px;
+  }
+  .stub .line input[type="search"] {
+    width: 100%;
+  }
+}
+.ledger-page .book > div.ledger-summary {
+  margin-bottom: 0;
+}
+.ledger-page .book .ledger-summary h2 {
+  font-size: 28px;
+  margin-top: 6px;
+}
+.ledger-page .book progress::-webkit-progress-bar {
+  background: var(--rule);
+}
+.ledger-page .book progress::-webkit-progress-value {
+  background: #2449ec;
+}
+.ledger-page .book progress {
+  appearance: none;
+  height: 10px;
+}
+.page-dashboard .stub {
+  width: min(1070px, 92%);
+  margin-inline: auto;
+}
+.page-dashboard > div > .stub {
+  width: 100%;
+}
+.page-dashboard > .stub {
+  margin-top: 26px;
+}
+.ledger-page .sw-cats button,
+.ledger-page .sw-item,
+.ledger-page .sw-label {
+  overflow-wrap: anywhere;
+}
+.ledger-page .sw-sum {
+  font-variant-numeric: tabular-nums;
+}
+.ledger-page .book .ticket > summary span {
+  min-width: 0;
+}
+.ledger-page .book .ticket > summary b {
+  flex-shrink: 0;
+  max-width: 54%;
+}
+.ledger-page .book .stub small {
+  font-variant-numeric: tabular-nums;
+}
+.ledger-page .book .stub select {
+  max-width: 100%;
+}
+.ledger-page .slip .ink {
+  font-weight: 600;
+}
+.ledger-page .slip .line {
+  gap: 8px;
+}
+.ledger-page .slip .line input {
+  flex: 1 1 150px;
+}
+.ledger-page .sw-tab[aria-pressed="true"] {
+  text-decoration-thickness: 2px;
+}
+.page-dashboard .stub .line a {
+  white-space: nowrap;
+}
+.page-dashboard .sw-actions {
+  flex-wrap: wrap;
+}
+.ledger-page .book .pair > .stub {
+  min-width: 0;
+}

@@ -24,15 +24,21 @@ export default function ForgotPassword() {
 
     setLoading(true);
     try {
-      const response = await passwordResetService.requestSecurityQuestion(identifier.trim());
+      const response = await passwordResetService.requestSecurityQuestion(
+        identifier.trim(),
+      );
       setQuestion(response.data);
       setStep(2);
     } catch (err) {
       console.error("Failed to load security question:", err);
       if (err.response?.status === 404) {
-        setError("We couldn't find an account with those details. Please double-check and try again.");
+        setError(
+          "We couldn't find an account with those details. Please double-check and try again.",
+        );
       } else {
-        setError("Unable to load your security question right now. Please try again later.");
+        setError(
+          "Unable to load your security question right now. Please try again later.",
+        );
       }
     } finally {
       setLoading(false);
@@ -43,13 +49,19 @@ export default function ForgotPassword() {
     e.preventDefault();
     setError("");
 
+    if (newPassword.length < 6) {
+      setError("Use at least 6 characters.");
+      return;
+    }
     if (newPassword !== confirmPassword) {
       setError("New password and confirmation do not match.");
       return;
     }
 
     if (!question?.id) {
-      setError("Security question details are missing. Please restart the recovery process.");
+      setError(
+        "Security question details are missing. Please restart the recovery process.",
+      );
       return;
     }
 
@@ -59,13 +71,17 @@ export default function ForgotPassword() {
         identifier.trim(),
         question.id,
         answer.trim(),
-        newPassword
+        newPassword,
       );
-      setSuccessMessage("Password reset successful. You can now log in with your new password.");
+      setSuccessMessage("Sign in with your new password.");
       setStep(3);
     } catch (err) {
       console.error("Password reset failed:", err);
-      const message = err.response?.data || "Security answer incorrect. Please try again.";
+      const message =
+        (typeof err.response?.data === "string"
+          ? err.response.data
+          : err.response?.data?.message) ||
+        "Security answer incorrect. Please try again.";
       setError(message);
     } finally {
       setLoading(false);
@@ -87,13 +103,15 @@ export default function ForgotPassword() {
     <div className="flex min-h-screen items-center justify-center bg-gray-50 px-4 py-8 dark:bg-gray-950">
       <div className="w-full max-w-lg rounded-xl bg-white p-8 shadow-md transition dark:bg-gray-900">
         <div className="text-center">
-          <h1 className="text-3xl font-semibold text-gray-900 dark:text-gray-100">Account Recovery</h1>
+          <h1 className="text-3xl font-semibold text-gray-900 dark:text-gray-100">
+            Account Recovery
+          </h1>
           <p className="mt-2 text-gray-600 dark:text-gray-300">
             {step === 1
               ? "Enter your email or username to retrieve your security question."
               : step === 2
-              ? "Answer your security question and choose a new password."
-              : "All set! Your password has been updated."}
+                ? "Answer your security question and choose a new password."
+                : ""}
           </p>
         </div>
 
@@ -135,8 +153,12 @@ export default function ForgotPassword() {
           {step === 2 && question && (
             <form onSubmit={handleResetPassword} className="space-y-5">
               <div className="rounded-md border border-gray-200 bg-gray-50 px-4 py-3 text-gray-700 dark:border-gray-700 dark:bg-gray-950 dark:text-gray-200">
-                <p className="text-sm uppercase tracking-wider text-gray-500 dark:text-gray-400">Security Question</p>
-                <p className="mt-1 text-base font-medium">{question.questionText}</p>
+                <p className="text-sm uppercase tracking-wider text-gray-500 dark:text-gray-400">
+                  Security Question
+                </p>
+                <p className="mt-1 text-base font-medium">
+                  {question.questionText}
+                </p>
               </div>
 
               <div>
@@ -220,11 +242,19 @@ export default function ForgotPassword() {
                   viewBox="0 0 24 24"
                   xmlns="http://www.w3.org/2000/svg"
                 >
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M4.5 12.75l6 6 9-13.5" />
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    d="M4.5 12.75l6 6 9-13.5"
+                  />
                 </svg>
               </div>
-              <h2 className="mt-4 text-2xl font-semibold text-gray-900 dark:text-gray-100">Password Reset!</h2>
-              <p className="mt-2 text-gray-600 dark:text-gray-300">{successMessage}</p>
+              <h2 className="mt-4 text-2xl font-semibold text-gray-900 dark:text-gray-100">
+                Password updated
+              </h2>
+              <p className="mt-2 text-gray-600 dark:text-gray-300">
+                {successMessage}
+              </p>
               <div className="mt-6 space-y-3">
                 <Link
                   to="/login"
@@ -232,25 +262,24 @@ export default function ForgotPassword() {
                 >
                   Back to Login
                 </Link>
-                <button
-                  onClick={resetFlow}
-                  className="w-full rounded-md border border-gray-300 px-4 py-3 text-sm text-gray-700 transition hover:bg-gray-100 focus:outline-none focus:ring-2 focus:ring-gray-400 dark:border-gray-700 dark:text-gray-200 dark:hover:bg-gray-800"
-                >
-                  Reset another account
-                </button>
               </div>
             </div>
           )}
         </div>
 
-        <div className="mt-8 text-center">
-          <p className="text-sm text-gray-600 dark:text-gray-300">
-            Remember your password?{" "}
-            <Link to="/login" className="text-blue-600 hover:text-blue-800 dark:text-blue-400 dark:hover:text-blue-300">
-              Back to login
-            </Link>
-          </p>
-        </div>
+        {step !== 3 && (
+          <div className="mt-8 text-center">
+            <p className="text-sm text-gray-600 dark:text-gray-300">
+              Remember your password?{" "}
+              <Link
+                to="/login"
+                className="text-blue-600 hover:text-blue-800 dark:text-blue-400 dark:hover:text-blue-300"
+              >
+                Back to login
+              </Link>
+            </p>
+          </div>
+        )}
       </div>
     </div>
   );

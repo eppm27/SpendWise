@@ -20,9 +20,9 @@ public class ModifyService {
                 .orElseThrow(() -> new RuntimeException("User not found"));
 
         if (updatedData.getUsername() != null) user.setUsername(updatedData.getUsername());
+        if (updatedData.getDisplayName() != null) user.setDisplayName(updatedData.getDisplayName().trim());
         if (updatedData.getEmail() != null) user.setEmail(updatedData.getEmail());
-//        if (updatedData.getPhone_number() != null) user.setPhone_number(updatedData.getPhone_number());
-        user.setPhone_number(updatedData.getPhone_number());
+        if (updatedData.getProfile_picture_url() == null) user.setPhone_number(updatedData.getPhone_number());
         if (updatedData.getProfile_picture_url() != null) user.setProfile_picture_url(updatedData.getProfile_picture_url());
 
         user.setUpdated_at(LocalDateTime.now());

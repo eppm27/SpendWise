@@ -16,6 +16,12 @@ public class AiAdviceController {
 
     private final AiAdviceService service;
 
+    @PostMapping("/suggestions/{currency:AUD|EUR|GBP|USD}")
+    public Map<String,Object> forCurrency(@PathVariable String currency, @RequestParam String month, HttpSession session) {
+        var user = (UserDTO) session.getAttribute("USER");
+        return service.generate(user.getId(), YearMonth.parse(month), "en-US", currency);
+    }
+
     @PostMapping("/suggestions/generate")
     public Map<String, Object> generate(@RequestParam(required=false) String month,
                                         HttpSession session) {

@@ -1,6 +1,15 @@
 import React, { useState, useEffect, useCallback } from "react";
 import { useNavigate, Link, useLocation } from "react-router-dom";
-import { FaEnvelope, FaLock, FaEye, FaEyeSlash, FaCheckCircle, FaExclamationCircle, FaInfoCircle, FaExclamationTriangle } from "react-icons/fa";
+import {
+  FaEnvelope,
+  FaLock,
+  FaEye,
+  FaEyeSlash,
+  FaCheckCircle,
+  FaExclamationCircle,
+  FaInfoCircle,
+  FaExclamationTriangle,
+} from "react-icons/fa";
 import { useAuth } from "../context/AuthContext";
 
 export default function Login() {
@@ -8,7 +17,11 @@ export default function Login() {
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
-  const [toast, setToast] = useState({ show: false, message: "", type: "info" });
+  const [toast, setToast] = useState({
+    show: false,
+    message: "",
+    type: "info",
+  });
   const navigate = useNavigate();
   const location = useLocation();
   const { login } = useAuth();
@@ -28,37 +41,34 @@ export default function Login() {
     setToast({ show: true, message, type });
     setTimeout(() => {
       setToast((prev) => ({ ...prev, show: false }));
-      
-      if (type === "success") {
-        navigate(from, { replace: true });
-      }
     }, 3000);
-  }, [navigate, from]);
+  }, []);
 
   // Show registration success message if coming from registration
   useEffect(() => {
     if (location.state?.message) {
-      showToast(location.state.message, "success");
+      showToast(location.state.message, "info");
       // Clear the message from location state
-      window.history.replaceState({}, document.title);
+      navigate(location.pathname, {
+        replace: true,
+        state: { from: location.state.from },
+      });
     }
-  }, [location.state, showToast]);
+  }, [location.state, location.pathname, navigate, showToast]);
 
   const handleSubmit = async (event) => {
     event.preventDefault();
     setLoading(true);
-    
+
     try {
       await login(identifier, password);
-      
-      showToast("Login successful!", "success");
-      
-      setTimeout(() => {
-        navigate(from, { replace: true });
-      }, 1500);
+
+      navigate(from, { replace: true });
     } catch (error) {
       console.error("Login error:", error);
-      const errorMessage = error.response?.data?.message || "Login failed. Please check your credentials.";
+      const errorMessage =
+        error.response?.data?.message ||
+        "Login failed. Please check your credentials.";
       showToast(errorMessage, "error");
       setLoading(false);
     }
@@ -72,9 +82,11 @@ export default function Login() {
     <div className="flex items-center justify-center min-h-screen bg-gray-50 dark:bg-gray-900 transition-colors duration-200">
       <div className="w-full max-w-md p-8 space-y-8 bg-white dark:bg-gray-800 rounded-lg shadow-md animate-fade-in transition-colors duration-200">
         <div className="text-center">
-          <h1 className="text-3xl font-bold text-gray-800 dark:text-white transition-colors duration-200">Login Here</h1>
+          <h1 className="text-3xl font-bold text-gray-800 dark:text-white transition-colors duration-200">
+            Log in
+          </h1>
           <p className="mt-2 text-gray-600 dark:text-gray-300 transition-colors duration-200">
-            Welcome back, you've been missed!
+            Welcome back to your wallet.
           </p>
         </div>
 
@@ -113,6 +125,7 @@ export default function Login() {
               <button
                 type="button"
                 className="absolute inset-y-0 right-0 pr-3 flex items-center text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 focus:outline-none transition-colors duration-200"
+                aria-label={showPassword ? "Hide password" : "Show password"}
                 onClick={togglePasswordVisibility}
               >
                 {showPassword ? (
@@ -171,13 +184,16 @@ export default function Login() {
         <div className="text-center mt-4">
           <p className="text-sm text-gray-600 dark:text-gray-300 transition-colors duration-200">
             Don't have an account?{" "}
-            <Link to="/signup" className="text-blue-600 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-300 transition-colors duration-200">
-              Signup here
+            <Link
+              to="/signup"
+              className="text-blue-600 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-300 transition-colors duration-200"
+            >
+              Create account
             </Link>
           </p>
         </div>
       </div>
-      
+
       {toast.show && (
         <div className="toast toast-top toast-end z-50">
           <div

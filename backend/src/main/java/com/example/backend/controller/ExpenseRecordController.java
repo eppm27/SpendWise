@@ -193,6 +193,7 @@ public class ExpenseRecordController {
         return ResponseEntity.ok(dtoPage);
     }
 
+    @org.springframework.transaction.annotation.Transactional
     @PostMapping
     public ResponseEntity<ExpenseRecordDTO> createRecord(@RequestBody ExpenseRecord recordData,
                                                          @RequestParam(required = false) String frequency,
@@ -217,8 +218,9 @@ public class ExpenseRecordController {
         //}
         UserDTO user = (UserDTO) session.getAttribute("USER");
         Integer userId = user.getId();
+        if (frequency == null || frequency.isBlank()) recordData.setIsRecurring(false);
         ExpenseRecord created = recordService.createRecord(userId, recordData);
-        if (recordData.getIsRecurring() && frequency != null && !frequency.isBlank()) {
+        if (Boolean.TRUE.equals(recordData.getIsRecurring()) && frequency != null && !frequency.isBlank()) {
             RecurringExpenseSchedule.Frequency freq =
                     RecurringExpenseSchedule.Frequency.valueOf(frequency.toUpperCase());
             recurringExpenseService.onManualExpenseSaved(created, freq);
@@ -227,6 +229,7 @@ public class ExpenseRecordController {
         return ResponseEntity.ok(dto);
     }
 
+    @org.springframework.transaction.annotation.Transactional
     @PutMapping("/{id}")
     public ResponseEntity<ExpenseRecordDTO> updateRecord(
             @PathVariable Integer id,
@@ -301,6 +304,8 @@ public class ExpenseRecordController {
                 if (oldSchedule == null) {
                     // 宽容处理：标记为 recurring 但没有 schedule，则补建
                     recurringExpenseService.onManualExpenseSaved(saved, newFreq);
+                } else if (oldFreq == newFreq && updatedData.isUpdateSeries()) {
+                    recurringExpenseService.updateFuture(oldSchedule, saved);
                 } else if (oldFreq != newFreq) {
                     // 频率变更：取消旧计划并以当前记录为锚新建
                     recurringExpenseService.cancelSchedule(oldSchedule.getId());
@@ -313,6 +318,7 @@ public class ExpenseRecordController {
     }
 
 
+    @org.springframework.transaction.annotation.Transactional
     @DeleteMapping("/{id}")
     public ResponseEntity<Map<String,String>> deleteRecord(@PathVariable Integer id,
                                                            @RequestParam(defaultValue = "false") boolean cancelRecurring,
@@ -350,7 +356,7 @@ public class ExpenseRecordController {
         // Category
         CategoryDTO categoryDTO = new CategoryDTO();
         categoryDTO.setId(Long.valueOf(record.getCategory().getCategoryId()));
-        categoryDTO.setName(record.getCategory().getCategoryName());
+        categoryDTO.setName(record.getCategory().displayName());
         dto.setCategory(categoryDTO);
 
         dto.setAmount(record.getAmount());
@@ -363,8 +369,10 @@ public class ExpenseRecordController {
         if(record.getIsRecurring() == null) {
             dto.setIsRecurring(false);
         }
-        if(record.getIsRecurring() && record.getRecurringSchedule() != null){
+        dto.setMerchant(record.getMerchant());
+        if(Boolean.TRUE.equals(record.getIsRecurring()) && record.getRecurringSchedule() != null){
             dto.setRecurringScheduleId(record.getRecurringSchedule().getId());
+            if (record.getRecurringSchedule().getFrequency() != null) dto.setFrequency(record.getRecurringSchedule().getFrequency().name());
         }
         return dto;
     }
