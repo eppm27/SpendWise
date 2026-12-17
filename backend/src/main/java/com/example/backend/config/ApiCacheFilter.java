@@ -15,6 +15,18 @@ public class ApiCacheFilter extends OncePerRequestFilter {
             FilterChain chain) throws ServletException, IOException {
         response.setHeader("Cache-Control", "no-store, private");
         response.setHeader("CDN-Cache-Control", "no-store");
+        String path = request.getRequestURI().substring(request.getContextPath().length());
+        if (!request.getMethod().equals("OPTIONS") && path.matches("/(records|wallet|goals|users|achievements|suggestions|picture)(/.*)?")) {
+            var session = request.getSession(false);
+            if (session == null || !(session.getAttribute("USER") instanceof com.example.backend.dto.UserDTO user)) {
+                response.sendError(401);
+                return;
+            }
+            if (path.startsWith("/picture/") && !path.matches("/picture/user_" + user.getId() + "[_.][^/]+")) {
+                response.sendError(404);
+                return;
+            }
+        }
         chain.doFilter(request, response);
     }
 }

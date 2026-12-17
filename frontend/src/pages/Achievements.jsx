@@ -1,40 +1,40 @@
-import React, { useState, useEffect } from 'react';
-import { 
-  FaTrophy, 
-  FaMedal, 
-  FaStar, 
-  FaUserPlus, 
+import React, { useState, useEffect } from "react";
+import {
+  FaTrophy,
+  FaMedal,
+  FaStar,
+  FaUserPlus,
   FaMoneyBillWave,
   FaChartLine,
   FaListAlt,
   FaCalendarCheck,
-  FaLock
-} from 'react-icons/fa';
-import { achievementsService } from '../services/api';
+  FaLock,
+} from "react-icons/fa";
+import api, { achievementsService } from "../services/api";
 
 // Map achievement codes to appropriate icons
 const achievementIcons = {
-  'ACCOUNT_CREATED': <FaUserPlus className="text-blue-500" />,
-  'FIRST_EXPENSE': <FaMoneyBillWave className="text-green-500" />,
-  'TEN_RECORDS': <FaListAlt className="text-purple-500" />,
-  'BUDGET_MASTER': <FaChartLine className="text-red-500" />,
-  'GOAL_COMPLETE': <FaCalendarCheck className="text-orange-500" />,
+  ACCOUNT_CREATED: <FaUserPlus className="text-blue-500" />,
+  FIRST_EXPENSE: <FaMoneyBillWave className="text-green-500" />,
+  TEN_RECORDS: <FaListAlt className="text-purple-500" />,
+  BUDGET_MASTER: <FaChartLine className="text-red-500" />,
+  GOAL_COMPLETE: <FaCalendarCheck className="text-orange-500" />,
   // Add more mappings as needed
   // Default icon for any unmapped achievement codes
-  'DEFAULT': <FaTrophy className="text-yellow-500" />
+  DEFAULT: <FaTrophy className="text-yellow-500" />,
 };
 
 // Format date to a more readable format
 const formatDate = (dateString) => {
-  if (!dateString) return 'Not yet earned';
-  
+  if (!dateString) return "Not yet earned";
+
   const date = new Date(dateString);
-  return date.toLocaleDateString('en-US', { 
-    year: 'numeric', 
-    month: 'long', 
-    day: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit'
+  return date.toLocaleDateString("en-US", {
+    year: "numeric",
+    month: "long",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
   });
 };
 
@@ -47,8 +47,24 @@ export default function Achievements() {
     const fetchAchievements = async () => {
       try {
         setLoading(true);
-        const response = await achievementsService.getUserAchievements();
-        setAchievements(response.data);
+        const [response, catalog] = await Promise.all([
+          achievementsService.getUserAchievements(),
+          api.get("/api/wallet/stamps"),
+        ]);
+        if (
+          !Array.isArray(response.data) ||
+          response.data.some((item) => !item?.achievement?.title)
+        ) {
+          throw new Error("Invalid achievements response");
+        }
+        setAchievements(
+          catalog.data.map(
+            (achievement) =>
+              response.data.find(
+                (row) => row.achievement.code === achievement.code,
+              ) || { id: achievement.code, achievement, earned: false },
+          ),
+        );
         setError(null);
       } catch (err) {
         console.error("Failed to fetch achievements:", err);
@@ -63,7 +79,7 @@ export default function Achievements() {
 
   // Get icon for an achievement code
   const getAchievementIcon = (code) => {
-    return achievementIcons[code] || achievementIcons['DEFAULT'];
+    return achievementIcons[code] || achievementIcons["DEFAULT"];
   };
 
   // Sort achievements by earned status (earned first) and then by earnedAt date (newest first)
@@ -76,12 +92,14 @@ export default function Achievements() {
     return 0;
   });
 
-  // Progress based on a fixed total of 4 goals
-  const TOTAL_GOALS = 4;
+  const TOTAL_GOALS = achievements.length;
   const earnedCount = new Set(
-    achievements.filter(a => a.earned).map(a => a.achievement?.code)
+    achievements.filter((a) => a.earned).map((a) => a.achievement?.code),
   ).size;
-  const progressPct = Math.min(100, Math.max(0, (earnedCount / TOTAL_GOALS) * 100));
+  const progressPct = Math.min(
+    100,
+    Math.max(0, (earnedCount / (TOTAL_GOALS || 1)) * 100),
+  );
 
   if (loading) {
     return (
@@ -100,28 +118,32 @@ export default function Achievements() {
   }
 
   return (
-  <div className="max-w-6xl mx-auto p-4 text-gray-900 dark:text-gray-100">
+    <div className="max-w-6xl mx-auto p-4 text-gray-900 dark:text-gray-100">
       <div className="mb-8 flex flex-col gap-2">
-        <span className="text-sm uppercase tracking-[0.3em] text-gray-400 dark:text-gray-500">Progress</span>
-        <h1 className="text-3xl font-semibold text-gray-900 dark:text-gray-100">Your Achievements</h1>
+        <span className="text-sm uppercase tracking-[0.3em] text-gray-400 dark:text-gray-500">
+          Progress
+        </span>
+        <h1 className="text-3xl font-semibold text-gray-900 dark:text-gray-100">
+          Your achievements
+        </h1>
         <p className="text-gray-500 dark:text-gray-400">
           Track your progress and celebrate your financial milestones.
         </p>
       </div>
 
       {/* Progress summary */}
-      <div className="mb-8 rounded-2xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-800 p-6 shadow-sm">
+      <div className="mb-8 ledger-strip">
         <div className="flex items-center justify-between mb-4">
-          <h2 className="text-xl font-semibold text-gray-900 dark:text-gray-100">Progress Summary</h2>
+          <h2 className="text-xl font-semibold">Progress</h2>
           <div className="rounded-full bg-indigo-50 dark:bg-indigo-900/40 px-3 py-1 text-sm font-medium text-indigo-700 dark:text-indigo-300">
             {earnedCount} / {TOTAL_GOALS} Achieved
           </div>
         </div>
-        
+
         {/* Progress bar */}
         <div className="h-3 w-full rounded-full bg-gray-100 dark:bg-gray-700">
-          <div 
-            className="h-3 rounded-full bg-indigo-600 dark:bg-indigo-500 transition-all duration-500"
+          <div
+            className="h-3 rounded-full bg-orange-400 transition-all duration-500"
             style={{ width: `${progressPct}%` }}
           ></div>
         </div>
@@ -131,20 +153,22 @@ export default function Achievements() {
       <div className="grid gap-4 sm:grid-cols-1 md:grid-cols-2 lg:grid-cols-3">
         {sortedAchievements.length > 0 ? (
           sortedAchievements.map((achievement) => (
-            <div 
-              key={achievement.id} 
+            <div
+              key={achievement.id}
               className={`flex flex-col rounded-2xl border p-5 ${
-                achievement.earned 
-                  ? "border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-800" 
+                achievement.earned
+                  ? "border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-800"
                   : "border-gray-200 dark:border-gray-800 bg-gray-50 dark:bg-gray-800/50"
               }`}
             >
               <div className="mb-4 flex items-center gap-4">
-                <div className={`flex h-12 w-12 items-center justify-center rounded-full ${
-                  achievement.earned 
-                    ? "bg-indigo-100 dark:bg-indigo-900/40" 
-                    : "bg-gray-100 dark:bg-gray-700"
-                }`}>
+                <div
+                  className={`flex h-12 w-12 items-center justify-center rounded-full ${
+                    achievement.earned
+                      ? "bg-indigo-100 dark:bg-indigo-900/40"
+                      : "bg-gray-100 dark:bg-gray-700"
+                  }`}
+                >
                   {achievement.earned ? (
                     getAchievementIcon(achievement.achievement.code)
                   ) : (
@@ -152,27 +176,33 @@ export default function Achievements() {
                   )}
                 </div>
                 <div>
-                  <h3 className={`font-semibold ${
-                    achievement.earned ? "text-gray-900 dark:text-gray-100" : "text-gray-500 dark:text-gray-400"
-                  }`}>
+                  <h3
+                    className={`font-semibold ${
+                      achievement.earned
+                        ? "text-gray-900 dark:text-gray-100"
+                        : "text-gray-500 dark:text-gray-400"
+                    }`}
+                  >
                     {achievement.achievement.title}
                   </h3>
                   <p className="text-xs text-gray-500 dark:text-gray-400">
-                    {achievement.earned ? (
-                      formatDate(achievement.earnedAt)
-                    ) : (
-                      'Locked'
-                    )}
+                    {achievement.earned
+                      ? formatDate(achievement.earnedAt)
+                      : "Locked"}
                   </p>
                 </div>
               </div>
-              
-              <p className={`text-sm ${
-                achievement.earned ? "text-gray-600 dark:text-gray-300" : "text-gray-400 dark:text-gray-500"
-              }`}>
+
+              <p
+                className={`text-sm ${
+                  achievement.earned
+                    ? "text-gray-600 dark:text-gray-300"
+                    : "text-gray-400 dark:text-gray-500"
+                }`}
+              >
                 {achievement.achievement.description}
               </p>
-              
+
               {achievement.earned && (
                 <div className="mt-4 flex items-center text-xs text-indigo-600 dark:text-indigo-400">
                   <FaStar className="mr-1" />
@@ -183,7 +213,10 @@ export default function Achievements() {
           ))
         ) : (
           <div className="col-span-3 py-8 text-center text-gray-500 dark:text-gray-400">
-            <p>No achievements available yet. Keep using the app to earn achievements!</p>
+            <p>
+              No achievements available yet. Keep using the app to earn
+              achievements!
+            </p>
           </div>
         )}
       </div>

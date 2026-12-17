@@ -69,6 +69,7 @@ public class SigninController {
         ModifyUserDTO modifyUserDTO = new ModifyUserDTO();
         modifyUserDTO.setId(user.getUser_id());
         modifyUserDTO.setUsername(user.getUsername());
+        modifyUserDTO.setDisplayName(user.getDisplayName());
         modifyUserDTO.setEmail(user.getEmail());
         modifyUserDTO.setPhoneNumber(user.getPhone_number());
         modifyUserDTO.setProfilePictureUrl(user.getProfile_picture_url());

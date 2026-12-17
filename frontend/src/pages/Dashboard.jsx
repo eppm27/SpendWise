@@ -1,3 +1,6 @@
+import Cashflow from "./Cashflow";
+import { Currency } from "../components/Tools";
+import { currencies, total } from "../services/finance";
 import React, { useEffect, useMemo, useState } from "react";
 import { FaArrowRight } from "react-icons/fa";
 import {
@@ -9,17 +12,20 @@ import {
   Tooltip,
   ResponsiveContainer,
 } from "recharts";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useOutletContext } from "react-router-dom";
 import { expenseRecordService, goalsService } from "../services/api";
+import { compareWeeks } from "../services/compareWeeks";
+import Wallet from "../components/Wallet";
+import { monthlyLedger } from "../services/wallet";
 import { useAuth } from "../context/AuthContext";
 
 const TIME_RANGES = ["Day", "Week", "Month", "Year"];
 const MS_IN_DAY = 24 * 60 * 60 * 1000;
 
-const formatCurrency = (amount) =>
+const formatMoney = (amount, currency) =>
   new Intl.NumberFormat("en-US", {
     style: "currency",
-    currency: "USD",
+    currency,
     minimumFractionDigits: amount % 1 === 0 ? 0 : 2,
   }).format(amount);
 
@@ -59,11 +65,7 @@ const parseISODate = (value) => {
     return null;
   }
   const [year, month, day] = value.split("-").map(Number);
-  if (
-    Number.isNaN(year) ||
-    Number.isNaN(month) ||
-    Number.isNaN(day)
-  ) {
+  if (Number.isNaN(year) || Number.isNaN(month) || Number.isNaN(day)) {
     return null;
   }
   return new Date(year, month - 1, day);
@@ -95,7 +97,11 @@ const getISOWeek = (date) => {
   tempDate.setDate(tempDate.getDate() + 3 - ((tempDate.getDay() + 6) % 7));
   const week1 = new Date(tempDate.getFullYear(), 0, 4);
   const weekNumber = Math.round(
-    ((tempDate.getTime() - week1.getTime()) / MS_IN_DAY - 3 + ((week1.getDay() + 6) % 7)) / 7 + 1,
+    ((tempDate.getTime() - week1.getTime()) / MS_IN_DAY -
+      3 +
+      ((week1.getDay() + 6) % 7)) /
+      7 +
+      1,
   );
   return { week: weekNumber, year: tempDate.getFullYear() };
 };
@@ -117,15 +123,33 @@ const clampPercentage = (value) => {
 
 export default function Dashboard() {
   const navigate = useNavigate();
-  const { user, isAuthenticated, loading: authLoading } = useAuth();
+  const { isAuthenticated, loading: authLoading } = useAuth();
 
   const [timeRange, setTimeRange] = useState("Month");
-  const [records, setRecords] = useState([]);
-  const [goals, setGoals] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
-
+  const [savedRecords, setRecords] = useState([]);
+  const [savedGoals, setGoals] = useState([]);
+  const { currency, setCurrency, prefs, save } = useOutletContext();
+  const records = useMemo(
+    () => savedRecords.filter((r) => (r.currency || "USD") === currency),
+    [savedRecords, currency],
+  );
   const today = useMemo(() => new Date(), []);
+  const dateKey = toDateKey(today);
+  const goals = useMemo(
+    () =>
+      savedGoals.filter(
+        (g) =>
+          g.currency === currency &&
+          g.startDate <= dateKey &&
+          g.endDate >= dateKey,
+      ),
+    [savedGoals, currency, dateKey],
+  );
+  const formatCurrency = (amount) => formatMoney(amount, currency);
+  const [loading, setLoading] = useState(true);
+  const [attempt, setAttempt] = useState(0);
+  const explore = () => navigate("/expense");
+  const [error, setError] = useState(null);
 
   useEffect(() => {
     if (!authLoading && !isAuthenticated) {
@@ -152,13 +176,12 @@ export default function Dashboard() {
           goalsService.listProgress(),
         ]);
 
-        const unauthorized =
-          [recordsResult, goalsResult].some(
-            (result) =>
-              result.status === "rejected" &&
-              (result.reason?.response?.status === 401 ||
-                result.reason?.response?.status === 403),
-          );
+        const unauthorized = [recordsResult, goalsResult].some(
+          (result) =>
+            result.status === "rejected" &&
+            (result.reason?.response?.status === 401 ||
+              result.reason?.response?.status === 403),
+        );
 
         if (unauthorized) {
           if (!cancelled) {
@@ -173,16 +196,22 @@ export default function Dashboard() {
         let goalsData = [];
         const errors = [];
 
-        if (recordsResult.status === "fulfilled" && Array.isArray(recordsResult.value)) {
+        if (
+          recordsResult.status === "fulfilled" &&
+          Array.isArray(recordsResult.value)
+        ) {
           recordsData = recordsResult.value;
-        } else if (recordsResult.status === "rejected") {
+        } else {
           errors.push("transactions");
           console.error("Failed to load transactions:", recordsResult.reason);
         }
 
-        if (goalsResult.status === "fulfilled" && Array.isArray(goalsResult.value)) {
+        if (
+          goalsResult.status === "fulfilled" &&
+          Array.isArray(goalsResult.value)
+        ) {
           goalsData = goalsResult.value;
-        } else if (goalsResult.status === "rejected") {
+        } else {
           errors.push("goals");
           console.error("Failed to load goals:", goalsResult.reason);
         }
@@ -191,9 +220,13 @@ export default function Dashboard() {
           setRecords(recordsData);
           setGoals(goalsData);
           if (errors.length === 2) {
-            setError("We couldn't load your dashboard data right now. Please try again shortly.");
+            setError(
+              "We couldn't load your dashboard data right now. Please try again shortly.",
+            );
           } else if (errors.length === 1) {
-            setError(`Some dashboard information (${errors[0]}) could not be loaded.`);
+            setError(
+              `Could not load ${errors[0]}. Retry to see accurate totals.`,
+            );
           } else {
             setError(null);
           }
@@ -201,7 +234,9 @@ export default function Dashboard() {
       } catch (fetchError) {
         console.error("Unexpected dashboard fetch error:", fetchError);
         if (!cancelled) {
-          setError("We couldn't load your dashboard data right now. Please try again shortly.");
+          setError(
+            "We couldn't load your dashboard data right now. Please try again shortly.",
+          );
           setRecords([]);
           setGoals([]);
         }
@@ -217,7 +252,7 @@ export default function Dashboard() {
     return () => {
       cancelled = true;
     };
-  }, [authLoading, isAuthenticated, navigate]);
+  }, [authLoading, isAuthenticated, navigate, attempt]);
 
   const normalizedRecords = useMemo(() => {
     if (!Array.isArray(records)) {
@@ -237,7 +272,7 @@ export default function Dashboard() {
           currency: record.currency ?? "USD",
           date: toDateKey(parsedDate),
           category: record.category?.name ?? "Expense",
-          description: record.description ?? "",
+          description: record.merchant || record.description || "",
         };
       })
       .filter(Boolean);
@@ -259,14 +294,20 @@ export default function Dashboard() {
         const targetAmount = parseNumber(goal.targetAmount);
         const spentAmount = parseNumber(goal.spentAmount);
         const remainingAmount = parseNumber(goal.remainingAmount);
-        const progressPercent = clampPercentage(parseNumber(goal.progressPercent));
+        const progressPercent = clampPercentage(
+          parseNumber(goal.progressPercent),
+        );
         const durationDays = daysBetweenInclusive(startDate, endDate);
         const dailyBudget =
-          durationDays > 0 && targetAmount > 0 ? targetAmount / durationDays : 0;
+          durationDays > 0 && targetAmount > 0
+            ? targetAmount / durationDays
+            : 0;
 
         return {
           goalId: goal.goalId,
-          displayName: `${goal.categoryName ?? "Goal"} ${formatPeriodLabel(goal.period)}`,
+          displayName:
+            goal.goalName ||
+            `${goal.categoryName ?? "Goal"} ${formatPeriodLabel(goal.period)}`,
           categoryName: goal.categoryName ?? "Goal",
           period: goal.period,
           startDate,
@@ -332,7 +373,8 @@ export default function Dashboard() {
       .slice(0, 5)
       .map((entry) => ({
         ...entry,
-        percent: currentMonthSpend > 0 ? (entry.total / currentMonthSpend) * 100 : 0,
+        percent:
+          currentMonthSpend > 0 ? (entry.total / currentMonthSpend) * 100 : 0,
       }));
     return entries;
   }, [currentMonthKey, currentMonthSpend, normalizedRecords]);
@@ -360,18 +402,7 @@ export default function Dashboard() {
       }
     });
 
-    const change =
-      previous === 0
-        ? null
-        : Number.isFinite((current - previous) / previous)
-          ? ((current - previous) / previous) * 100
-          : null;
-
-    return {
-      current,
-      previous,
-      change,
-    };
+    return { current, previous };
   }, [normalizedRecords, today]);
 
   const lastThirtyDaysStats = useMemo(() => {
@@ -427,7 +458,10 @@ export default function Dashboard() {
     if (!validGoals.length) {
       return 0;
     }
-    const total = validGoals.reduce((sum, goal) => sum + goal.progressPercent, 0);
+    const total = validGoals.reduce(
+      (sum, goal) => sum + goal.progressPercent,
+      0,
+    );
     return Math.round(total / validGoals.length);
   }, [goalSummaries]);
 
@@ -500,8 +534,16 @@ export default function Dashboard() {
       const data = [];
       const reference = new Date(today.getFullYear(), today.getMonth(), 1);
       for (let offset = 5; offset >= 0; offset--) {
-        const monthStart = new Date(reference.getFullYear(), reference.getMonth() - offset, 1);
-        const monthEnd = new Date(monthStart.getFullYear(), monthStart.getMonth() + 1, 0);
+        const monthStart = new Date(
+          reference.getFullYear(),
+          reference.getMonth() - offset,
+          1,
+        );
+        const monthEnd = new Date(
+          monthStart.getFullYear(),
+          monthStart.getMonth() + 1,
+          0,
+        );
         let spend = 0;
         for (
           let cursor = new Date(monthStart);
@@ -559,330 +601,429 @@ export default function Dashboard() {
     return (
       <div className="rounded-xl border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-700 px-3 py-2 text-xs shadow-md">
         <p className="font-medium text-gray-900 dark:text-white">{label}</p>
-        <p className="text-rose-500">
+        <p className="text-indigo-600">
           Spend: {formatCurrency(spendPoint?.value ?? 0)}
         </p>
       </div>
     );
   };
 
-  const lastSevenChange = lastSevenDaysStats.change;
-  const lastSevenChangeLabel =
-    lastSevenChange === null ? "New activity" : `${Math.abs(lastSevenChange).toFixed(1)}%`;
-  const lastSevenChangeSymbol =
-    lastSevenChange === null ? "•" : lastSevenChange > 0 ? "↑" : "↓";
-  const lastSevenChangeClass =
-    lastSevenChange === null
-      ? "text-gray-500 dark:text-gray-400"
-      : lastSevenChange > 0
-        ? "text-rose-500"
-        : "text-emerald-500";
-  const lastSevenChangeCaption =
-    lastSevenChange === null
-      ? "No spending the prior week"
-      : lastSevenChange > 0
-        ? "Higher than previous week"
-        : "Lower than previous week";
+  const {
+    label: lastSevenChangeLabel,
+    caption: lastSevenChangeCaption,
+    symbol: lastSevenChangeSymbol,
+    tone: lastSevenChangeClass,
+  } = compareWeeks(lastSevenDaysStats.current, lastSevenDaysStats.previous);
 
   const averageDailySpend = lastThirtyDaysStats.average;
   const activeDaysCount = lastThirtyDaysStats.activeDays;
 
-  const userName = user?.username ?? user?.email ?? "there";
-
+  const ledger = monthlyLedger(
+    normalizedRecords,
+    goals,
+    currentMonthKey,
+    currency,
+  );
   return (
-    <div className="max-w-6xl mx-auto">
-      <div className="mb-10 flex flex-col gap-2">
-        <span className="text-sm uppercase tracking-[0.3em] text-gray-400 dark:text-gray-500">Overview</span>
-        <h1 className="text-3xl font-semibold text-gray-900 dark:text-white">Dashboard</h1>
-        <p className="text-gray-500 dark:text-gray-400">
-          Welcome back, {userName}. Here's a look at your money today.
-        </p>
-      </div>
-
-      {error && (
-        <div className="mb-6 rounded-3xl border border-amber-200 bg-amber-50 px-6 py-4 text-sm text-amber-700 dark:border-amber-400 dark:bg-amber-900/30 dark:text-amber-200">
-          {error}
-        </div>
-      )}
-
-      {loading ? (
-        <div className="rounded-3xl border border-gray-100 dark:border-gray-700 bg-white dark:bg-gray-800 p-10 text-center text-sm text-gray-500 dark:text-gray-400 shadow-sm">
-          Loading your dashboard...
-        </div>
-      ) : (
-        <>
-          <div className="mb-10 grid gap-4 sm:grid-cols-3">
-            <div className="rounded-3xl border border-gray-100 dark:border-gray-700 bg-white dark:bg-gray-800 p-6 shadow-sm transition-colors duration-200">
-              <p className="text-xs uppercase tracking-[0.3em] text-gray-400 dark:text-gray-500">Last 7 Days</p>
-              <div className="mt-4 flex items-end justify-between">
-                <p className="text-3xl font-semibold text-gray-900 dark:text-white">
-                  {formatCurrency(lastSevenDaysStats.current)}
-                </p>
-                <span
-                  className={`text-xs font-medium uppercase tracking-[0.3em] ${lastSevenChangeClass}`}
-                >
-                  {lastSevenChangeSymbol} {lastSevenChangeLabel}
-                </span>
-              </div>
-              <p className="mt-3 text-xs uppercase tracking-[0.3em] text-gray-400 dark:text-gray-500">
-                {lastSevenChangeCaption}
-              </p>
-            </div>
-
-            <div className="rounded-3xl border border-gray-100 dark:border-gray-700 bg-white dark:bg-gray-800 p-6 shadow-sm transition-colors duration-200">
-              <p className="text-xs uppercase tracking-[0.3em] text-gray-400 dark:text-gray-500">Daily Average (30d)</p>
-              <div className="mt-4 flex items-end justify-between">
-                <p className="text-3xl font-semibold text-gray-900 dark:text-white">
-                  {formatCurrency(averageDailySpend)}
-                </p>
-                <span className="text-xs font-medium uppercase tracking-[0.3em] text-gray-500 dark:text-gray-400">
-                  {activeDaysCount || 0} active days
-                </span>
-              </div>
-              <p className="mt-3 text-xs uppercase tracking-[0.3em] text-gray-400 dark:text-gray-500">
-                {`Total ${formatCurrency(lastThirtyDaysStats.total)} in 30 days`}
-              </p>
-            </div>
-
-            <div className="rounded-3xl border border-gray-100 dark:border-gray-700 bg-white dark:bg-gray-800 p-6 shadow-sm transition-colors duration-200">
-              <p className="text-xs uppercase tracking-[0.3em] text-gray-400 dark:text-gray-500">Active Goals</p>
-              <div className="mt-4 flex items-end justify-between">
-                <p className="text-3xl font-semibold text-gray-900 dark:text-white">
-                  {goalHealthSummary.active}
-                </p>
-                <span className="text-xs font-medium uppercase tracking-[0.3em] text-gray-500 dark:text-gray-400">
-                  {goalHealthSummary.onTrack} on track
-                </span>
-              </div>
-              <p className="mt-3 text-xs uppercase tracking-[0.3em] text-gray-400 dark:text-gray-500">
-                {`At risk ${goalHealthSummary.atRisk} • Over ${goalHealthSummary.overspent}`}
-              </p>
+    <>
+      {!loading &&
+        !error &&
+        !savedRecords.length &&
+        !savedGoals.length &&
+        !prefs.setup && (
+          <div className="stub mx-auto mt-5">
+            <h2>Set up your wallet</h2>
+            <p>
+              Choose your currency, add a monthly pocket, then record your first
+              expense.
+            </p>
+            <div className="line">
+              <Currency />
+              <button className="ink" onClick={() => navigate("/goals?edit=")}>
+                Set a monthly limit
+              </button>
+              <button className="under" onClick={() => save({ setup: true })}>
+                Skip setup
+              </button>
             </div>
           </div>
+        )}
+      {!error && !loading && (
+        <Wallet
+          prefs={prefs}
+          key={currency}
+          today={today}
+          ledger={ledger}
+          currency={currency}
+          currencies={currencies}
+          onCurrency={setCurrency}
+        />
+      )}
+      <div className="max-w-6xl mx-auto px-4 py-8">
+        {!error && !loading && (
+          <>
+            {goals
+              .filter((g) => g.progressPercent >= 80)
+              .map((g) => (
+                <p key={g.goalId} className="stub">
+                  {g.goalName} ·{" "}
+                  {g.progressPercent >= 100
+                    ? "Limit reached"
+                    : "Approaching your limit"}{" "}
+                  ({Math.round(g.progressPercent)}% used)
+                </p>
+              ))}
+            <Cashflow
+              key={currency}
+              embedded
+              spent={ledger.entries.reduce((sum, r) => sum + r.cents, 0)}
+              cap={total(
+                goals
+                  .filter((g) => g.period === "MONTHLY")
+                  .map((g) => ({ amount: g.targetAmount })),
+              )}
+            />
+          </>
+        )}
+        <div className="flex justify-between mb-6">
+          <h2 className="text-2xl font-semibold">
+            Spending insights · {currency}
+          </h2>
+          <button onClick={explore}>All expenses</button>
+        </div>
+        {error && (
+          <div className="mb-6 rounded-lg border border-amber-200 bg-amber-50 px-6 py-4 text-sm text-amber-700 dark:border-amber-400 dark:bg-amber-900/30 dark:text-amber-200">
+            <span role="alert">{error}</span>{" "}
+            <button
+              className="underline"
+              onClick={() => setAttempt((n) => n + 1)}
+            >
+              Retry
+            </button>
+          </div>
+        )}
 
-          <div className="grid gap-6 lg:grid-cols-3">
-            <div className="rounded-3xl border border-gray-100 dark:border-gray-700 bg-white dark:bg-gray-800 p-6 shadow-sm lg:col-span-2 transition-colors duration-200">
-              <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-                <div>
-                  <p className="text-xs uppercase tracking-[0.3em] text-gray-400 dark:text-gray-500">Spending</p>
-                  <h2 className="mt-2 text-xl font-semibold text-gray-900 dark:text-white">Spending Trend</h2>
+        {error ? null : loading ? (
+          <div className="rounded-lg border border-gray-100 dark:border-gray-700 bg-white dark:bg-gray-800 p-10 text-center text-sm text-gray-500 dark:text-gray-400 shadow-sm">
+            Loading your dashboard...
+          </div>
+        ) : (
+          <>
+            <div className="ledger-summary">
+              <div>
+                <p className="text-xs uppercase text-gray-600 dark:text-gray-300">
+                  Last 7 Days
+                </p>
+                <div className="mt-4 flex flex-wrap items-end justify-between">
+                  <p className="text-3xl font-semibold text-gray-900 dark:text-white">
+                    {formatCurrency(lastSevenDaysStats.current)}
+                  </p>
+                  <span
+                    className={`text-xs font-medium uppercase ${lastSevenChangeClass}`}
+                  >
+                    {lastSevenChangeSymbol} {lastSevenChangeLabel}
+                  </span>
                 </div>
-                <div className="flex gap-2">
-                  {TIME_RANGES.map((range) => (
-                    <button
-                      key={range}
-                      type="button"
-                      onClick={() => setTimeRange(range)}
-                      className={`rounded-full px-4 py-2 text-xs font-semibold uppercase tracking-[0.2em] transition-colors ${
-                        timeRange === range
-                          ? "bg-gray-900 dark:bg-gray-600 text-white"
-                          : "bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-600"
-                      }`}
-                    >
-                      {range}
-                    </button>
-                  ))}
+                <p className="mt-3 text-xs uppercase text-gray-600 dark:text-gray-300">
+                  {lastSevenChangeCaption}
+                </p>
+              </div>
+
+              <div>
+                <p className="text-xs uppercase text-gray-600 dark:text-gray-300">
+                  Per spending day (30d)
+                </p>
+                <div className="mt-4 flex flex-wrap items-end justify-between">
+                  <p className="text-3xl font-semibold text-gray-900 dark:text-white">
+                    {formatCurrency(averageDailySpend)}
+                  </p>
+                  <span className="text-xs font-medium uppercase text-gray-500 dark:text-gray-400">
+                    {activeDaysCount || 0} active{" "}
+                    {activeDaysCount === 1 ? "day" : "days"}
+                  </span>
+                </div>
+                <p className="mt-3 text-xs uppercase text-gray-600 dark:text-gray-300">
+                  {`Total ${formatCurrency(lastThirtyDaysStats.total)} in 30 days`}
+                </p>
+              </div>
+
+              <div>
+                <p className="text-xs uppercase text-gray-600 dark:text-gray-300">
+                  Active Goals
+                </p>
+                <div className="mt-4 flex flex-wrap items-end justify-between">
+                  <p className="text-3xl font-semibold text-gray-900 dark:text-white">
+                    {goalHealthSummary.active}
+                  </p>
+                  <span className="text-xs font-medium uppercase text-gray-500 dark:text-gray-400">
+                    {goalHealthSummary.onTrack} on track
+                  </span>
+                </div>
+                <p className="mt-3 text-xs uppercase text-gray-600 dark:text-gray-300">
+                  {`At risk ${goalHealthSummary.atRisk} • Over ${goalHealthSummary.overspent}`}
+                </p>
+              </div>
+            </div>
+
+            <div className="grid gap-6 lg:grid-cols-3">
+              <div className="rounded-lg border border-gray-100 dark:border-gray-700 bg-white dark:bg-gray-800 p-6 shadow-sm lg:col-span-2 transition-colors duration-200">
+                <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                  <div>
+                    <p className="text-xs uppercase text-gray-600 dark:text-gray-300">
+                      Spending
+                    </p>
+                    <h2 className="mt-2 text-xl font-semibold text-gray-900 dark:text-white">
+                      Spending Trend
+                    </h2>
+                  </div>
+                  <div className="flex gap-2">
+                    {TIME_RANGES.map((range) => (
+                      <button
+                        key={range}
+                        type="button"
+                        aria-pressed={timeRange === range}
+                        onClick={() => setTimeRange(range)}
+                        className={`rounded-md px-2 py-2 text-xs font-semibold transition-colors ${
+                          timeRange === range
+                            ? "bg-gray-900 dark:bg-gray-600 text-white"
+                            : "bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-600"
+                        }`}
+                      >
+                        {range}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="mt-8 h-72 rounded-2xl border border-gray-100 dark:border-gray-700 bg-gray-50 dark:bg-gray-900 p-2 transition-colors duration-200">
+                  {normalizedRecords.length && selectedSeries.length ? (
+                    <ResponsiveContainer width="100%" height="100%">
+                      <LineChart
+                        data={selectedSeries}
+                        margin={{ top: 10, right: 10, left: 0, bottom: 5 }}
+                      >
+                        <CartesianGrid
+                          strokeDasharray="3 3"
+                          vertical={false}
+                          opacity={0.3}
+                        />
+                        <XAxis
+                          dataKey="name"
+                          axisLine={false}
+                          tickLine={false}
+                          tick={{ fontSize: 10 }}
+                        />
+                        <YAxis
+                          axisLine={false}
+                          tickLine={false}
+                          tick={{ fontSize: 10 }}
+                          tickFormatter={(value) => formatCurrency(value)}
+                        />
+                        <Tooltip content={<CustomTooltip />} />
+                        <Line
+                          type="monotone"
+                          dataKey="spend"
+                          stroke="#4f46e5"
+                          strokeWidth={2}
+                          dot={false}
+                          activeDot={{ r: 5 }}
+                        />
+                      </LineChart>
+                    </ResponsiveContainer>
+                  ) : (
+                    <div className="flex h-full items-center justify-center text-sm text-gray-500 dark:text-gray-400">
+                      No spending data available yet.
+                    </div>
+                  )}
+                </div>
+
+                <div className="mt-4 flex justify-center gap-6 text-xs">
+                  <div className="flex items-center gap-2 text-gray-500 dark:text-gray-400">
+                    <span className="inline-block h-[2px] w-6 bg-indigo-600" />
+                    <span className="">Spend</span>
+                  </div>
                 </div>
               </div>
 
-              <div className="mt-8 h-72 rounded-2xl border border-gray-100 dark:border-gray-700 bg-gray-50 dark:bg-gray-900 p-2 transition-colors duration-200">
-                {selectedSeries.length ? (
-                  <ResponsiveContainer width="100%" height="100%">
-                    <LineChart
-                      data={selectedSeries}
-                      margin={{ top: 10, right: 10, left: 0, bottom: 5 }}
-                    >
-                      <CartesianGrid strokeDasharray="3 3" vertical={false} opacity={0.3} />
-                      <XAxis
-                        dataKey="name"
-                        axisLine={false}
-                        tickLine={false}
-                        tick={{ fontSize: 10 }}
-                      />
-                      <YAxis
-                        axisLine={false}
-                        tickLine={false}
-                        tick={{ fontSize: 10 }}
-                        tickFormatter={(value) => formatCurrency(value)}
-                      />
-                      <Tooltip content={<CustomTooltip />} />
-                      <Line
-                        type="monotone"
-                        dataKey="spend"
-                        stroke="#EF4444"
-                        strokeWidth={2}
-                        dot={false}
-                        activeDot={{ r: 5 }}
-                      />
-                    </LineChart>
-                  </ResponsiveContainer>
+              <div className="rounded-lg border border-gray-100 dark:border-gray-700 bg-white dark:bg-gray-800 p-6 shadow-sm transition-colors duration-200">
+                <p className="text-xs uppercase text-gray-600 dark:text-gray-300">
+                  Activity
+                </p>
+                <h2
+                  className="mt-2 text-xl font-semibold text-gray-900 dark:text-white"
+                  id="activity"
+                >
+                  Recent Transactions
+                </h2>
+                {recentTransactions.length ? (
+                  <>
+                    <ul className="mt-6 divide-y divide-gray-100 dark:divide-gray-700">
+                      {recentTransactions.map((transaction) => (
+                        <li key={transaction.id}>
+                          <button
+                            type="button"
+                            onClick={() => navigate("/expense")}
+                            className="flex w-full items-center justify-between gap-4 py-4 text-left transition-colors hover:bg-gray-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gray-400 dark:hover:bg-gray-700/50"
+                          >
+                            <div>
+                              <p className="text-xs uppercase text-gray-600 dark:text-gray-300">
+                                {transaction.type}
+                              </p>
+                              <p className="text-base font-semibold text-gray-900 dark:text-white">
+                                {transaction.name || "Expense"}
+                              </p>
+                              <p className="text-xs text-gray-600 dark:text-gray-300">
+                                {transaction.date}
+                              </p>
+                            </div>
+                            <span
+                              className={`text-base font-semibold ${
+                                transaction.amount >= 0
+                                  ? "text-emerald-500"
+                                  : "text-rose-500"
+                              }`}
+                            >
+                              {transaction.amount >= 0 ? "+" : "-"}
+                              {formatCurrency(Math.abs(transaction.amount))}
+                            </span>
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                    <div className="mt-4 flex justify-end">
+                      <button
+                        type="button"
+                        onClick={explore}
+                        className="inline-flex items-center gap-2 text-xs font-semibold uppercase text-gray-900 transition-colors hover:text-gray-600 dark:text-gray-200 dark:hover:text-gray-400"
+                      >
+                        View expenses
+                        <FaArrowRight className="h-3 w-3" />
+                      </button>
+                    </div>
+                  </>
                 ) : (
-                  <div className="flex h-full items-center justify-center text-sm text-gray-500 dark:text-gray-400">
-                    No spending data available yet.
+                  <div className="mt-6 rounded-2xl border border-dashed border-gray-200 dark:border-gray-700 py-10 text-center text-sm text-gray-500 dark:text-gray-400">
+                    No transactions recorded yet.
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <div className="mt-6 grid gap-6 lg:grid-cols-3">
+              <div className="rounded-lg border border-gray-100 dark:border-gray-700 bg-white dark:bg-gray-800 p-6 shadow-sm lg:col-span-2 transition-colors duration-200">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                  <div>
+                    <p className="text-xs uppercase text-gray-600 dark:text-gray-300">
+                      Goals
+                    </p>
+                    <h2 className="text-xl font-semibold text-gray-900 dark:text-white">
+                      Current Goals
+                    </h2>
+                  </div>
+                  <div className="text-right">
+                    <p className="text-xs uppercase text-gray-600 dark:text-gray-300">
+                      Average Progress
+                    </p>
+                    <p className="text-xl font-semibold text-gray-900 dark:text-white">
+                      {averageGoalProgress}%
+                    </p>
+                  </div>
+                </div>
+
+                {goalsForDisplay.length ? (
+                  <ul className="mt-6 space-y-4">
+                    {goalsForDisplay.map((goal) => (
+                      <li
+                        key={goal.id}
+                        className="rounded-2xl border border-gray-100 dark:border-gray-700 p-4 bg-gray-50 dark:bg-gray-900 transition-colors duration-200"
+                      >
+                        <div className="flex items-center justify-between text-sm text-gray-500 dark:text-gray-400">
+                          <span className="uppercase ">{goal.name}</span>
+                          <span className="text-gray-900 dark:text-white">
+                            {formatMoney(goal.amount, currency) +
+                              " " +
+                              currency}
+                          </span>
+                        </div>
+                        <div className="mt-3 h-2 w-full rounded-full bg-gray-100 dark:bg-gray-800">
+                          <div
+                            className="h-full rounded-full bg-gray-900 dark:bg-gray-600"
+                            style={{ width: `${goal.progressBar}%` }}
+                          />
+                        </div>
+                        <p className="mt-2 text-xs uppercase text-gray-600 dark:text-gray-300">
+                          {goal.progressLabel}% completed
+                        </p>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <div className="mt-6 rounded-2xl border border-dashed border-gray-200 dark:border-gray-700 py-10 text-center text-sm text-gray-500 dark:text-gray-400">
+                    No active goals yet. Create one to start tracking your
+                    progress.
                   </div>
                 )}
               </div>
 
-              <div className="mt-4 flex justify-center gap-6 text-xs">
-                <div className="flex items-center gap-2 text-gray-500 dark:text-gray-400">
-                  <span className="inline-block h-[2px] w-6 bg-rose-500" />
-                  <span className="tracking-[0.3em]">Spend</span>
-                </div>
-              </div>
-            </div>
-
-            <div className="rounded-3xl border border-gray-100 dark:border-gray-700 bg-white dark:bg-gray-800 p-6 shadow-sm transition-colors duration-200">
-              <p className="text-xs uppercase tracking-[0.3em] text-gray-400 dark:text-gray-500">Activity</p>
-              <h2 className="mt-2 text-xl font-semibold text-gray-900 dark:text-white">Recent Transactions</h2>
-              {recentTransactions.length ? (
-                <>
-                  <ul className="mt-6 divide-y divide-gray-100 dark:divide-gray-700">
-                    {recentTransactions.map((transaction) => (
-                      <li key={transaction.id}>
-                        <button
-                          type="button"
-                          onClick={() => navigate("/expense")}
-                          className="flex w-full items-center justify-between gap-4 py-4 text-left transition-colors hover:bg-gray-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gray-400 dark:hover:bg-gray-700/50"
-                        >
-                          <div>
-                            <p className="text-xs uppercase tracking-[0.3em] text-gray-400 dark:text-gray-500">
-                              {transaction.type}
-                            </p>
-                            <p className="text-base font-semibold text-gray-900 dark:text-white">
-                              {transaction.name || "Expense"}
-                            </p>
-                            <p className="text-xs text-gray-400 dark:text-gray-500">
-                              {transaction.date}
-                            </p>
-                          </div>
-                          <span
-                            className={`text-base font-semibold ${
-                              transaction.amount >= 0 ? "text-emerald-500" : "text-rose-500"
-                            }`}
-                          >
-                            {transaction.amount >= 0 ? "+" : "-"}
-                            {formatCurrency(Math.abs(transaction.amount))}
-                          </span>
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                  <div className="mt-4 flex justify-end">
-                    <button
-                      type="button"
-                      onClick={() => navigate("/expense")}
-                      className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.3em] text-gray-900 transition-colors hover:text-gray-600 dark:text-gray-200 dark:hover:text-gray-400"
-                    >
-                      View expenses
-                      <FaArrowRight className="h-3 w-3" />
-                    </button>
-                  </div>
-                </>
-              ) : (
-                <div className="mt-6 rounded-2xl border border-dashed border-gray-200 dark:border-gray-700 py-10 text-center text-sm text-gray-500 dark:text-gray-400">
-                  No transactions recorded yet.
-                </div>
-              )}
-            </div>
-          </div>
-
-          <div className="mt-6 grid gap-6 lg:grid-cols-3">
-            <div className="rounded-3xl border border-gray-100 dark:border-gray-700 bg-white dark:bg-gray-800 p-6 shadow-sm lg:col-span-2 transition-colors duration-200">
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex flex-col rounded-lg border border-gray-100 dark:border-gray-700 bg-white dark:bg-gray-800 p-6 shadow-sm transition-colors duration-200">
                 <div>
-                  <p className="text-xs uppercase tracking-[0.3em] text-gray-400 dark:text-gray-500">Goals</p>
-                  <h2 className="text-xl font-semibold text-gray-900 dark:text-white">Current Goals</h2>
+                  <p className="text-xs uppercase text-gray-600 dark:text-gray-300">
+                    Insights
+                  </p>
+                  <h2 className="mt-2 text-xl font-semibold text-gray-900 dark:text-white">
+                    Top Categories
+                  </h2>
+                  <p className="mt-4 text-sm text-gray-500 dark:text-gray-400">
+                    Your biggest spending areas this month.
+                  </p>
                 </div>
-                <div className="text-right">
-                  <p className="text-xs uppercase tracking-[0.3em] text-gray-400 dark:text-gray-500">Average Progress</p>
-                  <p className="text-xl font-semibold text-gray-900 dark:text-white">{averageGoalProgress}%</p>
+                {topCategoriesCurrentMonth.length ? (
+                  <ul className="mt-6 space-y-4">
+                    {topCategoriesCurrentMonth.map((category) => {
+                      const share = Math.round(category.percent);
+                      return (
+                        <li key={category.name}>
+                          <div className="flex items-center justify-between text-sm text-gray-500 dark:text-gray-400">
+                            <span className="uppercase ">{category.name}</span>
+                            <span className="text-sm font-semibold text-gray-900 dark:text-white">
+                              {formatCurrency(category.total)}
+                            </span>
+                          </div>
+                          <div className="mt-2 h-2 w-full rounded-full bg-gray-100 dark:bg-gray-800">
+                            <div
+                              className="h-full rounded-full bg-rose-500"
+                              style={{
+                                width: `${Math.min(100, Math.max(share, 0))}%`,
+                              }}
+                            />
+                          </div>
+                          <p className="mt-2 text-xs uppercase text-gray-600 dark:text-gray-300">
+                            {share}% of monthly spend
+                          </p>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                ) : (
+                  <div className="mt-6 rounded-2xl border border-dashed border-gray-200 dark:border-gray-700 py-10 text-center text-sm text-gray-500 dark:text-gray-400">
+                    Start logging expenses to discover where your money goes.
+                  </div>
+                )}
+                <div className="mt-6">
+                  <button
+                    type="button"
+                    className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-gray-900 dark:bg-gray-700 py-3 text-sm font-semibold uppercase text-white transition-colors hover:bg-gray-700 dark:hover:bg-gray-600"
+                    onClick={explore}
+                  >
+                    Explore expenses
+                    <FaArrowRight />
+                  </button>
                 </div>
-              </div>
-
-              {goalsForDisplay.length ? (
-                <ul className="mt-6 space-y-4">
-                  {goalsForDisplay.map((goal) => (
-                    <li
-                      key={goal.id}
-                      className="rounded-2xl border border-gray-100 dark:border-gray-700 p-4 bg-gray-50 dark:bg-gray-900 transition-colors duration-200"
-                    >
-                      <div className="flex items-center justify-between text-sm text-gray-500 dark:text-gray-400">
-                        <span className="uppercase tracking-[0.2em]">{goal.name}</span>
-                        <span className="text-gray-900 dark:text-white">
-                          {formatCurrency(goal.amount)}
-                        </span>
-                      </div>
-                      <div className="mt-3 h-2 w-full rounded-full bg-gray-100 dark:bg-gray-800">
-                        <div
-                          className="h-full rounded-full bg-gray-900 dark:bg-gray-600"
-                          style={{ width: `${goal.progressBar}%` }}
-                        />
-                      </div>
-                      <p className="mt-2 text-xs uppercase tracking-[0.3em] text-gray-400 dark:text-gray-500">
-                        {goal.progressLabel}% completed
-                      </p>
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <div className="mt-6 rounded-2xl border border-dashed border-gray-200 dark:border-gray-700 py-10 text-center text-sm text-gray-500 dark:text-gray-400">
-                  No active goals yet. Create one to start tracking your progress.
-                </div>
-              )}
-            </div>
-
-            <div className="flex flex-col rounded-3xl border border-gray-100 dark:border-gray-700 bg-white dark:bg-gray-800 p-6 shadow-sm transition-colors duration-200">
-              <div>
-                <p className="text-xs uppercase tracking-[0.3em] text-gray-400 dark:text-gray-500">Insights</p>
-                <h2 className="mt-2 text-xl font-semibold text-gray-900 dark:text-white">Top Categories</h2>
-                <p className="mt-4 text-sm text-gray-500 dark:text-gray-400">
-                  Your biggest spending areas this month.
-                </p>
-              </div>
-              {topCategoriesCurrentMonth.length ? (
-                <ul className="mt-6 space-y-4">
-                  {topCategoriesCurrentMonth.map((category) => {
-                    const share = Math.round(category.percent);
-                    return (
-                      <li key={category.name}>
-                        <div className="flex items-center justify-between text-sm text-gray-500 dark:text-gray-400">
-                          <span className="uppercase tracking-[0.2em]">{category.name}</span>
-                          <span className="text-sm font-semibold text-gray-900 dark:text-white">
-                            {formatCurrency(category.total)}
-                          </span>
-                        </div>
-                        <div className="mt-2 h-2 w-full rounded-full bg-gray-100 dark:bg-gray-800">
-                          <div
-                            className="h-full rounded-full bg-rose-500"
-                            style={{ width: `${Math.min(100, Math.max(share, 0))}%` }}
-                          />
-                        </div>
-                        <p className="mt-2 text-xs uppercase tracking-[0.3em] text-gray-400 dark:text-gray-500">
-                          {share}% of monthly spend
-                        </p>
-                      </li>
-                    );
-                  })}
-                </ul>
-              ) : (
-                <div className="mt-6 rounded-2xl border border-dashed border-gray-200 dark:border-gray-700 py-10 text-center text-sm text-gray-500 dark:text-gray-400">
-                  Start logging expenses to discover where your money goes.
-                </div>
-              )}
-              <div className="mt-6">
-                <button
-                  type="button"
-                  className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-gray-900 dark:bg-gray-700 py-3 text-sm font-semibold uppercase tracking-[0.3em] text-white transition-colors hover:bg-gray-700 dark:hover:bg-gray-600"
-                  onClick={() => navigate("/expense")}
-                >
-                  Explore expenses
-                  <FaArrowRight />
-                </button>
               </div>
             </div>
-          </div>
-        </>
-      )}
-    </div>
+          </>
+        )}
+      </div>
+    </>
   );
 }

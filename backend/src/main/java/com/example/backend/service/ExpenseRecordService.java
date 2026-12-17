@@ -42,10 +42,30 @@ public class ExpenseRecordService {
         return expenseRecordRepository.findByUser(user);
     }
 
+    private Category resolveCategory(Integer userId, ExpenseRecord input) {
+        return categoryRepository.findById(input.getCategory().getCategoryId())
+                .filter(c -> c.availableTo(userId))
+                .orElseThrow(() -> new org.springframework.web.server.ResponseStatusException(
+                        org.springframework.http.HttpStatus.BAD_REQUEST, "Invalid category"));
+    }
+
+    private void validate(ExpenseRecord input) {
+        if (input.getAmount() == null || input.getAmount().signum() <= 0 ||
+                input.getAmount().scale() > 2 || input.getAmount().precision() - input.getAmount().scale() > 10 ||
+                input.getCurrency() == null || !input.getCurrency().matches("AUD|USD|EUR|GBP") ||
+                input.getExpenseDate() == null || input.getCategory() == null ||
+                input.getCategory().getCategoryId() == null ||
+                (input.getMerchant() != null && input.getMerchant().length() > 100) ||
+                (input.getDescription() != null && input.getDescription().length() > 255))
+            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST, "Invalid expense");
+    }
+
     public ExpenseRecord createRecord(Integer userId, ExpenseRecord recordData) {
         User user = userRepository.findById(userId).orElseThrow();
-        Category category = categoryRepository.findById(recordData.getCategory().getCategoryId())
-                .orElseThrow(() -> new RuntimeException("Category not found"));
+        validate(recordData);
+        Category category = resolveCategory(userId, recordData);
+        recordData.setExpenseId(null);
+        recordData.setRecurringSchedule(null);
         recordData.setUser(user);
         recordData.setCategory(category);
         ExpenseRecord saved = expenseRecordRepository.save(recordData);
@@ -63,6 +83,10 @@ public class ExpenseRecordService {
             throw new RuntimeException("Unauthorized");
         }
 
+        validate(updatedData);
+        existing.setCategory(resolveCategory(userId, updatedData));
+        existing.setExpenseDate(updatedData.getExpenseDate());
+        existing.setMerchant(updatedData.getMerchant());
         if (updatedData.getAmount() != null) existing.setAmount(updatedData.getAmount());
         if (updatedData.getCurrency() != null) existing.setCurrency(updatedData.getCurrency());
         if (updatedData.getDescription() != null) existing.setDescription(updatedData.getDescription());
@@ -164,21 +188,17 @@ public class ExpenseRecordService {
             table.addCell("Category");
             table.addCell("Amount");
 
-            double total = 0.0;
+            var totals = new java.util.TreeMap<String, java.math.BigDecimal>();
             for (ExpenseReportDTO r : reports) {
                 table.addCell(String.valueOf(r.getYear()));
                 table.addCell(r.getPeriodValue() == null ? "-" : String.valueOf(r.getPeriodValue()));
                 table.addCell(r.getCategoryName());
-                table.addCell(r.getTotalAmount().toString());
-                total += r.getTotalAmount().doubleValue();
+                table.addCell(r.getCurrency() + " " + r.getTotalAmount());
+                totals.merge(r.getCurrency(), java.math.BigDecimal.valueOf(r.getTotalAmount()), java.math.BigDecimal::add);
             }
-
-            // Add total row
-            table.addCell("");
-            table.addCell("");
-            table.addCell("Total");
-            table.addCell(String.valueOf(total));
-
+            totals.forEach((code, amount) -> {
+                table.addCell(""); table.addCell(""); table.addCell("Total " + code); table.addCell(amount.toPlainString());
+            });
             document.add(table);
             document.close();
 

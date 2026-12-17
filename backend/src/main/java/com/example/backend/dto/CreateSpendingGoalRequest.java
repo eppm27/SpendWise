@@ -17,9 +17,15 @@ public class CreateSpendingGoalRequest {
     private GoalPeriod period; // WEEKLY/MONTHLY/YEARLY
 
     @NotNull
+    @Digits(integer=10, fraction=2)
     @DecimalMin(value = "0.01", message = "Amount must be greater than 0")
     private BigDecimal targetAmount;
 
+    @NotNull @Pattern(regexp="AUD|EUR|USD|GBP")
+    private String currency = "AUD";
+    @Size(max=80)
+    private String goalName;
+    private boolean rollover;
     private boolean confirmDuplicate = false;
 
     private LocalDate startDate;

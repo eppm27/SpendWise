@@ -24,6 +24,17 @@ public class Category {
     @Column(name = "category_name", nullable = false, unique = true)
     private String categoryName;
 
+    private Integer ownerId;
+    private String label;
+
+    public Category(Integer id, String name, String description, String icon, LocalDateTime created) {
+        this(id, name, null, null, description, icon, created);
+    }
+
+    public String displayName() { return label == null ? categoryName : label; }
+
+    public boolean availableTo(Integer id) { return ownerId == null || ownerId.equals(id); }
+
     @Column(name = "description")
     private String description;
 

@@ -12,6 +12,7 @@ public class ModifyUserDTO {
     private Integer id;
     @Getter @Setter
     private String username;
+    private String displayName;
     @Getter @Setter
     private String email;
     @Getter @Setter

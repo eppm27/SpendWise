@@ -31,6 +31,16 @@ public class SpendingGoalController {
         return ResponseEntity.ok(data);
     }
 
+    @PutMapping("/{id}")
+    public void edit(@PathVariable Long id, @Valid @RequestBody CreateSpendingGoalRequest req, HttpSession session) {
+        goalService.edit(sessionUserResolver.getCurrentUser(session), id, req);
+    }
+
+    @DeleteMapping("/{id}")
+    public void delete(@PathVariable Long id, HttpSession session) {
+        goalService.delete(sessionUserResolver.getCurrentUser(session), id);
+    }
+
     @PostMapping
     public ResponseEntity<ApiMessage<SpendingGoalResponse>> createGoal(
             HttpSession session,

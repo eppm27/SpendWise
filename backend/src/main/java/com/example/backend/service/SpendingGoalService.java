@@ -48,6 +48,7 @@ public class SpendingGoalService {
         }
 
         var category = categoryRepo.findById(req.getCategoryId())
+                .filter(c -> c.availableTo(user.getUser_id()))
                 .orElseThrow(() -> new EntityNotFoundException("Category not found"));
 
 
@@ -70,18 +71,13 @@ public class SpendingGoalService {
             start = range[0]; end = range[1];
         }
 
-        // Deactivate existing goal before creating new one to avoid unique constraint violation
-        existingOpt.ifPresent(old -> {
-            old.setActive(false);
-            goalRepo.saveAndFlush(old);  // Use saveAndFlush to ensure DB update happens immediately
-        });
-
-        var goal = new SpendingGoal();
+        // Reuse the row so repeated edits never collide with an inactive goal.
+        var goal = existingOpt.orElseGet(SpendingGoal::new);
         goal.setUser(user);
         goal.setCategory(category);
         goal.setPeriod(req.getPeriod());
         goal.setTargetAmount(req.getTargetAmount());
-        goal.setGoalName(buildGoalName(category.getCategoryName(), req.getPeriod()));
+        applyDetails(goal, req);
         goal.setStartDate(start);
         goal.setEndDate(end);
         goal.setActive(true);
@@ -89,6 +85,36 @@ public class SpendingGoalService {
         var saved = goalRepo.save(goal);
         achievementService.checkSetGoal(user.getUser_id());
         return toResp(saved);
+    }
+
+    private void applyDetails(SpendingGoal goal, CreateSpendingGoalRequest req) {
+        goal.setCurrency(req.getCurrency());
+        goal.setRollover(req.isRollover() && goal.getPeriod() == GoalPeriod.MONTHLY);
+        goal.setGoalName(req.getGoalName() == null || req.getGoalName().isBlank()
+                ? buildGoalName(goal.getCategory().displayName(), goal.getPeriod()) : req.getGoalName().trim());
+    }
+
+    @Transactional
+    public void edit(User user, Long id, CreateSpendingGoalRequest req) {
+        var goal = goalRepo.findById(id).orElseThrow(EntityNotFoundException::new);
+        assertOwnedBy(user, goal);
+        if (!goal.getCategory().getCategoryId().equals(req.getCategoryId()) ||
+                goal.getPeriod() != req.getPeriod() || req.getTargetAmount().compareTo(minAmount) < 0)
+            throw new ValidationException("Invalid goal update");
+        applyDetails(goal, req);
+        goal.setTargetAmount(req.getTargetAmount());
+        if (goal.getEndDate().isBefore(LocalDate.now())) {
+            var range = computeRange(LocalDate.now(), goal.getPeriod(), false);
+            goal.setStartDate(range[0]);
+            goal.setEndDate(range[1]);
+        }
+    }
+
+    @Transactional
+    public void delete(User user, Long id) {
+        var goal = goalRepo.findById(id).orElseThrow(EntityNotFoundException::new);
+        assertOwnedBy(user, goal);
+        goalRepo.delete(goal);
     }
 
     private LocalDate[] computeRange(LocalDate today, GoalPeriod period, boolean startNext) {
@@ -124,7 +150,7 @@ public class SpendingGoalService {
         var resp = new SpendingGoalResponse();
         resp.setGoalId(g.getGoalId());
         resp.setCategoryId(g.getCategory().getCategoryId());
-        resp.setCategoryName(g.getCategory().getCategoryName());
+        resp.setCategoryName(g.getCategory().displayName());
         resp.setPeriod(g.getPeriod());
         resp.setTargetAmount(g.getTargetAmount());
         resp.setActive(g.isActive());
@@ -151,10 +177,16 @@ public class SpendingGoalService {
 
         var start = goal.getStartDate();
         var end   = goal.getEndDate();
+        if (goal.isRollover() && goal.getPeriod() == GoalPeriod.MONTHLY && end.isBefore(LocalDate.now())) {
+            start = LocalDate.now().withDayOfMonth(1);
+            end = start.plusMonths(1).minusDays(1);
+        }
         var target = nz(goal.getTargetAmount());
 
         var catId = goal.getCategory().getCategoryId();
-        var spent = expenseRepo.sumByUserAndWindowAndCategoryId(user, start, end, catId);
+        var spent = "AUD".equals(goal.getCurrency())
+                ? expenseRepo.sumByUserAndWindowAndCategoryId(user, start, end, catId)
+                : expenseRepo.sumForCurrency(goal.getCurrency(), user, start, end, catId);
 
         var remaining = target.subtract(spent);
         if (remaining.compareTo(BigDecimal.ZERO) < 0) remaining = BigDecimal.ZERO;
@@ -167,7 +199,7 @@ public class SpendingGoalService {
 
         return new SpendingGoalProgressDTO(
                 goal.getGoalId(),
-                goal.getCategory().getCategoryName(),
+                goal.getCategory().displayName(),
                 goal.getPeriod().name(),
                 start,
                 end,
@@ -179,7 +211,7 @@ public class SpendingGoalService {
                 health,
                 alert,
                 WARNING_THRESHOLD,
-                OVER_BUDGET_THRESHOLD
+                OVER_BUDGET_THRESHOLD, goal.getCurrency(), goal.getGoalName(), goal.isRollover(), catId
         );
     }
 

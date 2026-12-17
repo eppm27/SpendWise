@@ -29,14 +29,18 @@ export default function Account() {
     email: "",
     phoneNumber: "", // 注意字段名已更改为驼峰命名
     profilePictureUrl: null, // 注意字段名已更改为驼峰命名
-    updatedAt: null
+    updatedAt: null,
   });
-  
+
   const [loading, setLoading] = useState(false);
   const [profileImage, setProfileImage] = useState(null);
   const [profileImageFile, setProfileImageFile] = useState(null);
   const fileInputRef = useRef(null);
-  const [toast, setToast] = useState({ show: false, message: "", type: "info" });
+  const [toast, setToast] = useState({
+    show: false,
+    message: "",
+    type: "info",
+  });
   const [passwordModal, setPasswordModal] = useState({
     show: false,
     currentPassword: "",
@@ -51,25 +55,16 @@ export default function Account() {
         const response = await userService.getCurrentUser();
         const userData = response.data;
 
-        // Helper to format full name with a space between first and last name when clamped (e.g., "JohnDoe" -> "John Doe")
-        const formatFullName = (name) => {
-          if (!name) return "";
-          // If already contains space(s), collapse multiple spaces to single and trim
-          if (name.includes(" ")) return name.replace(/\s+/g, " ").trim();
-          // Insert space before capital letters that follow lowercase letters (camel/pascal case)
-          return name.replace(/([a-z])([A-Z])/g, "$1 $2").trim();
-        };
-        
-        // 更新用户数据（将用户名按全名显示格式化）
         setUser({
           id: userData.id,
-          username: formatFullName(userData.username),
+          username: userData.username,
+          displayName: userData.displayName || "",
           email: userData.email,
           phoneNumber: userData.phoneNumber || "",
           profilePictureUrl: userData.profilePictureUrl,
-          updatedAt: userData.updatedAt
+          updatedAt: userData.updatedAt,
         });
-        
+
         // 如果有头像URL，设置预览图片
         if (userData.profilePictureUrl) {
           setProfileImage(userData.profilePictureUrl);
@@ -98,8 +93,15 @@ export default function Account() {
     }
 
     const file = event.target.files[0];
+    if (
+      !["image/png", "image/jpeg"].includes(file.type) ||
+      file.size > 1048576
+    ) {
+      showToast("Choose a PNG or JPEG up to 1 MB.", "error");
+      return;
+    }
     setProfileImageFile(file);
-    
+
     const imageUrl = URL.createObjectURL(file);
     setProfileImage(imageUrl);
   };
@@ -130,83 +132,39 @@ export default function Account() {
         return;
       }
 
-      // 如果有新头像，先上传头像
       if (profileImageFile) {
-        try {
-          await uploadProfilePicture();
-          // 短暂延迟确保头像上传处理完成
-          await new Promise(resolve => setTimeout(resolve, 500));
-        } catch (error) {
-          console.error("Error uploading profile picture:", error);
-          showToast("Profile updated but failed to upload picture", "warning");
-        }
+        const formData = new FormData();
+        formData.append("picture_file", profileImageFile);
+        const photo = await userService.uploadAvatar(formData);
+        setProfileImage(photo.data.profilePictureUrl + "?v=" + Date.now());
+        setProfileImageFile(null);
       }
-
-      // 准备更新数据
       const updatedUserData = {
         id: user.id,
         username: user.username,
+        displayName: user.displayName || "",
         email: user.email,
         phoneNumber: user.phoneNumber || null,
-        profilePictureUrl: user.profilePictureUrl
       };
 
       // 发送更新请求
       const response = await userService.updateProfile(updatedUserData);
-      
+
       // 更新本地状态
-      setUser(prev => ({
+      setUser((prev) => ({
         ...prev,
         ...response.data,
-        updatedAt: response.data.updatedAt
+        updatedAt: response.data.updatedAt,
       }));
-      
+
       showToast("Profile updated successfully", "success");
     } catch (error) {
-      const errorMessage = error.response?.data?.message || "Failed to update profile";
+      const errorMessage =
+        error.response?.data?.message || "Failed to update profile";
       showToast(errorMessage, "error");
       console.error("Error updating profile:", error);
     } finally {
       setLoading(false);
-    }
-  };
-
-  // 上传头像
-  const uploadProfilePicture = async () => {
-    try {
-      const formData = new FormData();
-      // 确保使用后端期望的字段名称，这可能是"file"或其他名称
-      formData.append('picture_file', profileImageFile);
-      // 或者尝试
-      // formData.append('picture', profileImageFile);
-      
-      const response = await userService.uploadAvatar(formData);
-      
-      // 检查响应格式并更新用户头像URL
-      if (response.data && response.data.profilePictureUrl) {
-        setUser(prev => ({
-          ...prev,
-          profilePictureUrl: response.data.profilePictureUrl
-        }));
-        setProfileImage(response.data.profilePictureUrl);
-      } else {
-        console.log("Response format:", response.data);
-        // 如果响应格式不符合预期，尝试从其他字段获取URL
-        const pictureUrl = response.data?.url || response.data?.picture || response.data?.profilePictureUrl;
-        if (pictureUrl) {
-          setUser(prev => ({
-            ...prev,
-            profilePictureUrl: pictureUrl
-          }));
-          setProfileImage(pictureUrl);
-        }
-      }
-      
-      // 清除文件对象
-      setProfileImageFile(null);
-    } catch (error) {
-      console.error("Error uploading profile picture:", error);
-      showToast("Failed to upload profile picture. Please try again.", "error");
     }
   };
 
@@ -226,42 +184,39 @@ export default function Account() {
 
   const handlePasswordSubmit = async (event) => {
     event.preventDefault();
-    
 
     if (!passwordModal.currentPassword) {
       showToast("Current password is required", "error");
       return;
     }
-    
+
     if (!passwordModal.newPassword) {
       showToast("New password is required", "error");
       return;
     }
-    
+
     if (passwordModal.newPassword !== passwordModal.confirmPassword) {
       showToast("New passwords do not match", "error");
       return;
     }
-    
 
     if (passwordModal.newPassword.length < 8) {
       showToast("New password must be at least 8 characters long", "error");
       return;
     }
-    
+
     try {
       setLoading(true);
 
       await passwordResetService.changePassword(
         passwordModal.currentPassword,
-        passwordModal.newPassword
+        passwordModal.newPassword,
       );
 
       closePasswordModal();
 
       showToast("Password updated successfully", "success");
     } catch (error) {
-
       const errorMessage = error.response?.data || "Failed to update password";
       showToast(errorMessage, "error");
       console.error("Error updating password:", error);
@@ -282,10 +237,10 @@ export default function Account() {
   };
 
   const initials = () => {
-    if (!user.username) {
+    if (!user.displayName && !user.username) {
       return "U";
     }
-    const firstLetter = user.username.trim()[0];
+    const firstLetter = (user.displayName?.trim() || user.username).trim()[0];
     return /[a-z]/i.test(firstLetter) ? firstLetter.toUpperCase() : "U";
   };
 
@@ -299,15 +254,21 @@ export default function Account() {
   // };
 
   return (
-  <div className="max-w-4xl mx-auto text-gray-900 dark:text-gray-100">
+    <div className="max-w-4xl mx-auto text-gray-900 dark:text-gray-100">
       <div className="mb-10 flex flex-col gap-2">
-        <span className="text-sm uppercase tracking-[0.3em] text-gray-400 dark:text-gray-500">Profile</span>
-        <h1 className="text-3xl font-semibold text-gray-900 dark:text-gray-100">Account</h1>
-  <p className="text-gray-500 dark:text-gray-400">Manage how SpendWise recognizes you and keep your details up to date.</p>
+        <span className="text-sm uppercase tracking-[0.3em] text-gray-400 dark:text-gray-500">
+          Profile
+        </span>
+        <h1 className="text-3xl font-semibold text-gray-900 dark:text-gray-100">
+          Account
+        </h1>
+        <p className="text-gray-500 dark:text-gray-400">
+          Update your profile, contact details and password.
+        </p>
       </div>
 
       <div className="grid gap-6 lg:grid-cols-3">
-        <section className="rounded-3xl border border-gray-100 dark:border-gray-800 bg-white dark:bg-gray-800 p-6 shadow-sm lg:col-span-3">
+        <section className="ledger-sheet rounded-3xl border border-gray-100 dark:border-gray-800 bg-white dark:bg-gray-800 p-6 shadow-sm lg:col-span-3">
           <div className="flex flex-col gap-6 sm:flex-row sm:items-center">
             <button
               type="button"
@@ -331,7 +292,7 @@ export default function Account() {
             </button>
             <div className="flex-1">
               <p className="text-sm text-gray-500 dark:text-gray-400">
-                Use a clear, high-resolution photo so teammates recognize you easily.
+                Use a PNG or JPEG up to 1 MB.
               </p>
               <button
                 type="button"
@@ -346,15 +307,29 @@ export default function Account() {
           <input
             ref={fileInputRef}
             type="file"
-            accept="image/*"
-                className="hidden"
+            accept="image/jpeg,image/png"
+            className="hidden"
             onChange={handleImageChange}
           />
 
           <form onSubmit={handleUpdateProfile} className="mt-8 space-y-6">
+            <label className={LABEL_CLASSES}>
+              Display name
+              <input
+                className={INPUT_CLASSES}
+                name="displayName"
+                value={user.displayName || ""}
+                onChange={handleInputChange}
+                maxLength={80}
+                placeholder="Optional"
+              />
+            </label>
             <div>
-              <label className={`${LABEL_CLASSES} dark:text-gray-400`} htmlFor="username">
-                Full Name
+              <label
+                className={`${LABEL_CLASSES} dark:text-gray-400`}
+                htmlFor="username"
+              >
+                Login username
               </label>
               <input
                 id="username"
@@ -362,14 +337,17 @@ export default function Account() {
                 type="text"
                 value={user.username}
                 onChange={handleInputChange}
-                placeholder="e.g., John Doe"
+                placeholder="Username"
                 className={`${INPUT_CLASSES} dark:bg-gray-900 dark:border-gray-700 dark:text-gray-100 dark:placeholder:text-gray-500`}
                 required
               />
             </div>
 
             <div>
-              <label className={`${LABEL_CLASSES} dark:text-gray-400`} htmlFor="email">
+              <label
+                className={`${LABEL_CLASSES} dark:text-gray-400`}
+                htmlFor="email"
+              >
                 Email
               </label>
               <input
@@ -384,7 +362,10 @@ export default function Account() {
             </div>
 
             <div>
-              <label className={`${LABEL_CLASSES} dark:text-gray-400`} htmlFor="phoneNumber">
+              <label
+                className={`${LABEL_CLASSES} dark:text-gray-400`}
+                htmlFor="phoneNumber"
+              >
                 Phone Number
               </label>
               <input
@@ -412,13 +393,29 @@ export default function Account() {
               >
                 {loading ? (
                   <span className="flex items-center justify-center">
-                    <svg className="w-5 h-5 mr-2 animate-spin" viewBox="0 0 24 24">
-                      <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-                      <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                    <svg
+                      className="w-5 h-5 mr-2 animate-spin"
+                      viewBox="0 0 24 24"
+                    >
+                      <circle
+                        className="opacity-25"
+                        cx="12"
+                        cy="12"
+                        r="10"
+                        stroke="currentColor"
+                        strokeWidth="4"
+                      ></circle>
+                      <path
+                        className="opacity-75"
+                        fill="currentColor"
+                        d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
+                      ></path>
                     </svg>
                     Saving...
                   </span>
-                ) : "Save Changes"}
+                ) : (
+                  "Save Changes"
+                )}
               </button>
             </div>
           </form>
@@ -430,8 +427,12 @@ export default function Account() {
           <div className="w-full max-w-md rounded-3xl border border-gray-100 dark:border-gray-800 bg-white dark:bg-gray-800 p-6 shadow-xl">
             <div className="mb-4 flex items-center justify-between">
               <div>
-                <p className="text-xs uppercase tracking-[0.3em] text-gray-400 dark:text-gray-500">Security</p>
-                <h2 className="text-xl font-semibold text-gray-900 dark:text-gray-100">Update Password</h2>
+                <p className="text-xs uppercase tracking-[0.3em] text-gray-400 dark:text-gray-500">
+                  Security
+                </p>
+                <h2 className="text-xl font-semibold text-gray-900 dark:text-gray-100">
+                  Update Password
+                </h2>
               </div>
               <button
                 type="button"
@@ -445,7 +446,10 @@ export default function Account() {
 
             <form onSubmit={handlePasswordSubmit} className="space-y-6">
               <div>
-                <label className={`${LABEL_CLASSES} dark:text-gray-400`} htmlFor="currentPassword">
+                <label
+                  className={`${LABEL_CLASSES} dark:text-gray-400`}
+                  htmlFor="currentPassword"
+                >
                   Current Password
                 </label>
                 <input
@@ -460,7 +464,10 @@ export default function Account() {
               </div>
 
               <div>
-                <label className={`${LABEL_CLASSES} dark:text-gray-400`} htmlFor="newPassword">
+                <label
+                  className={`${LABEL_CLASSES} dark:text-gray-400`}
+                  htmlFor="newPassword"
+                >
                   New Password
                 </label>
                 <input
@@ -475,7 +482,10 @@ export default function Account() {
               </div>
 
               <div>
-                <label className={`${LABEL_CLASSES} dark:text-gray-400`} htmlFor="confirmPassword">
+                <label
+                  className={`${LABEL_CLASSES} dark:text-gray-400`}
+                  htmlFor="confirmPassword"
+                >
                   Confirm Password
                 </label>
                 <input
@@ -496,13 +506,29 @@ export default function Account() {
               >
                 {loading ? (
                   <span className="flex items-center justify-center">
-                    <svg className="w-5 h-5 mr-2 animate-spin" viewBox="0 0 24 24">
-                      <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-                      <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                    <svg
+                      className="w-5 h-5 mr-2 animate-spin"
+                      viewBox="0 0 24 24"
+                    >
+                      <circle
+                        className="opacity-25"
+                        cx="12"
+                        cy="12"
+                        r="10"
+                        stroke="currentColor"
+                        strokeWidth="4"
+                      ></circle>
+                      <path
+                        className="opacity-75"
+                        fill="currentColor"
+                        d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
+                      ></path>
                     </svg>
                     Updating...
                   </span>
-                ) : "Save Password"}
+                ) : (
+                  "Save Password"
+                )}
               </button>
             </form>
           </div>

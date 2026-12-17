@@ -225,4 +225,31 @@ public class RecurringExpenseServiceTest {
         verify(expenseRepo, times(1)).detachSchedule(scheduleId);
         verify(scheduleRepo, times(1)).deleteById(scheduleId);
     }
+
+    @Test
+    void editedSeriesCatchesUpWithoutRepeatingAnAlreadyProcessedDate() {
+        var today = LocalDate.now(ZONE);
+        var schedule = new RecurringExpenseSchedule();
+        schedule.setStartDate(today.minusDays(2));
+        schedule.setNextRunDate(today.minusDays(1));
+        schedule.setFrequency(RecurringExpenseSchedule.Frequency.DAILY);
+        var change = new ExpenseRecord();
+        change.setAmount(new BigDecimal("12.50"));
+        change.setCurrency("EUR");
+        change.setMerchant("Bakery");
+        change.setCategory(new Category());
+        service.updateFuture(schedule, change);
+        when(scheduleRepo.findDueNoStatus(today)).thenReturn(List.of(schedule));
+        service.processDueSchedules();
+        service.processDueSchedules();
+        var records = ArgumentCaptor.forClass(ExpenseRecord.class);
+        verify(expenseRepo, times(2)).save(records.capture());
+        var rows = records.getAllValues();
+        assertEquals(today.minusDays(1), rows.get(0).getExpenseDate());
+        assertEquals(today, rows.get(1).getExpenseDate());
+        assertEquals(change.getAmount(), rows.get(1).getAmount());
+        assertEquals("Bakery", rows.get(1).getMerchant());
+        assertEquals("EUR", rows.get(1).getCurrency());
+        assertEquals(today.plusDays(1), schedule.getNextRunDate());
+    }
 }

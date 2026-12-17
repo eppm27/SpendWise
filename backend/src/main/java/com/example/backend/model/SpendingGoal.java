@@ -52,6 +52,13 @@ public class SpendingGoal {
     @Column(name = "active", nullable = false)
     private boolean active = true;
 
+    @org.hibernate.annotations.ColumnDefault("'AUD'")
+    @Column(length = 3, nullable = false)
+    private String currency = "AUD";
+    @org.hibernate.annotations.ColumnDefault("false")
+    @Column(nullable = false)
+    private boolean rollover;
+
     @CreationTimestamp
     @Column(name = "created_at", updatable = false)
     private LocalDateTime createdAt;

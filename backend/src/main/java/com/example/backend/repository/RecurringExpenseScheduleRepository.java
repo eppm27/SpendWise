@@ -8,11 +8,13 @@ import java.time.LocalDate;
 import java.util.List;
 
 public interface RecurringExpenseScheduleRepository extends JpaRepository<RecurringExpenseSchedule, Integer> {
-    // 到期
+    List<RecurringExpenseSchedule> findByUserOrderByNextRunDate(com.example.backend.model.User user);
+
+    @Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
     @Query("""
            select r from RecurringExpenseSchedule r
            where r.nextRunDate <= :today
-             and (r.endDate is null or r.endDate >= :today)
+             and (r.endDate is null or r.endDate >= r.nextRunDate)
            """)
     List<RecurringExpenseSchedule> findDueNoStatus(@Param("today") LocalDate today);
 

@@ -1,96 +1,119 @@
-import React, { useState } from "react";
-import { Link, useLocation } from "react-router-dom";
+import { useRef, useState, useEffect } from "react";
+import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import {
-  FaHome,
-  FaChartLine,
-  FaBullseye,
-  FaChartBar,
-  FaLightbulb,
-  FaTrophy,
-  FaCog,
-  FaChevronLeft,
-  FaChevronRight,
-} from "react-icons/fa";
+  FiMenu,
+  FiX,
+  FiChevronDown,
+  FiUser,
+  FiSettings,
+  FiAward,
+  FiTrendingUp,
+  FiRepeat,
+  FiCreditCard,
+  FiLogOut,
+} from "react-icons/fi";
+import { useAuth } from "../context/AuthContext";
+
+const primary = [
+  ["dashboard", "Wallet"],
+  ["expense", "Expenses"],
+  ["goals", "Goals"],
+  ["reports", "Reports"],
+];
+const secondary = [
+  ["cashflow","Income & bills",<FiRepeat/>],
+  ["suggestions", "Suggestions", <FiTrendingUp />],
+  ["currency-conversion", "Currency converter", <FiRepeat />],
+  ["achievements", "Achievements", <FiAward />],
+  ["account", "Account", <FiUser />],
+  ["settings", "Settings", <FiSettings />],
+  ["", "Sample wallet", <FiCreditCard />],
+];
 
 export default function SideBar() {
-  const [collapsed, setCollapsed] = useState(false);
-  const location = useLocation(); // This hook gives you the current location object
-
-  const menuItems = [
-    { name: "Dashboard", icon: <FaHome />, path: "/dashboard" },
-    { name: "Expense", icon: <FaChartLine />, path: "/expense" },
-    { name: "Spending Goals", icon: <FaBullseye />, path: "/goals" },
-    { name: "Reports", icon: <FaChartBar />, path: "/reports" },
-    { name: "Suggestions", icon: <FaLightbulb />, path: "/suggestions" },
-    { name: "Achievements", icon: <FaTrophy />, path: "/achievements" },
-    { name: "Setting", icon: <FaCog />, path: "/settings" },
-  ];
-
-  const toggleSidebar = () => {
-    setCollapsed(!collapsed);
-  };
-
+  const { pathname } = useLocation();
+  const navigate = useNavigate();
+  const { logout } = useAuth();
+  const [open, setOpen] = useState(false);
+  const menu = useRef(null);
+  const toggle = useRef(null);
+  const current = secondary.find(([path]) => pathname === "/" + path);
+  useEffect(() => {
+    if (!open) return;
+    const outside = (e) => {
+      if (!menu.current?.contains(e.target)) setOpen(false);
+    };
+    const escape = (e) => {
+      if (e.key === "Escape") {
+        setOpen(false);
+        toggle.current.focus();
+      }
+    };
+    document.addEventListener("pointerdown", outside);
+    document.addEventListener("focusin", outside);
+    document.addEventListener("keydown", escape);
+    return () => {
+      document.removeEventListener("pointerdown", outside);
+      document.removeEventListener("focusin", outside);
+      document.removeEventListener("keydown", escape);
+    };
+  }, [open]);
+  const links = primary.map(([path, name]) => (
+    <NavLink key={path} to={"/" + path} onClick={() => setOpen(false)}>
+      {name}
+    </NavLink>
+  ));
   return (
-    <div
-      className={`h-screen ${collapsed ? "w-16" : "w-64"} bg-gray-100 dark:bg-gray-800 transition-all duration-300 flex flex-col`}
-    >
-      <div className="p-4 flex justify-between items-center border-b border-gray-200 dark:border-gray-700">
+    <nav className="ledger-nav" aria-label="SpendWise">
+      <div className="ledger-primary">{links}</div>
+      <div ref={menu}>
         <button
-          onClick={toggleSidebar}
-          className="text-gray-700 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white focus:outline-none"
+          ref={toggle}
+          className="ledger-menu"
+          aria-expanded={open}
+          aria-label="Navigation menu"
+          onClick={() => setOpen(!open)}
         >
-          {collapsed ? (
-            <FaChevronRight size={20} />
-          ) : (
-            <FaChevronLeft size={20} />
-          )}
+          <span>
+            {current?.[1] ?? "More"} <FiChevronDown />
+          </span>
+          {open ? <FiX /> : <FiMenu />}
         </button>
-        {!collapsed && <span className="font-medium text-gray-800 dark:text-gray-200">Menu</span>}
-      </div>
-
-      <nav className="flex-1">
-        <ul className="py-2">
-          {menuItems.map((item, index) => (
-            <li key={index}>
-              <Link
-                to={item.path}
-                className={`flex items-center px-4 py-3 text-gray-700 dark:text-gray-300 hover:bg-blue-50 dark:hover:bg-blue-900/20 hover:text-blue-700 dark:hover:text-blue-400 transition-colors ${
-                  location.pathname === item.path
-                    ? "bg-blue-100 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 border-l-4 border-blue-500 dark:border-blue-400"
-                    : ""
-                }`}
+        {open && (
+          <div className="ledger-popover">
+            <div className="ledger-mobile">{links}</div>
+            {secondary.map(([path, label, icon]) => (
+              <NavLink
+                key={path}
+                to={"/" + path}
+                onClick={() => setOpen(false)}
               >
-                <div className={`text-xl ${collapsed ? "mx-auto" : "mr-4"}`}>
-                  {item.icon}
-                </div>
-                {!collapsed && <span>{item.name}</span>}
-              </Link>
-            </li>
-          ))}
-        </ul>
-      </nav>
-
-      {/* <div className="p-4 border-t border-gray-200">
-        <div
-          className={`flex ${collapsed ? "justify-center" : "items-center"}`}
-        >
-          {collapsed ? (
-            <div className="w-8 h-8 rounded-full bg-blue-600 flex items-center justify-center text-white">
-              U
-            </div>
-          ) : (
-            <>
-              <div className="w-8 h-8 rounded-full bg-blue-600 flex items-center justify-center text-white mr-3">
-                U
-              </div>
-              <div>
-                <p className="text-sm font-medium text-gray-700">User Name</p>
-                <p className="text-xs text-gray-500">user@example.com</p>
-              </div>
-            </>
-          )}
-        </div>
-      </div> */}
-    </div>
+                {icon}
+                {label}
+              </NavLink>
+            ))}
+            <button
+              onClick={async () => {
+                try {
+                  await logout();
+                  navigate("/login", { replace: true });
+                } catch {
+                  navigate("/login", {
+                    replace: true,
+                    state: {
+                      message:
+                        "Session ended locally. Server sign-out could not be confirmed.",
+                    },
+                  });
+                }
+              }}
+            >
+              <FiLogOut />
+              Sign out
+            </button>
+          </div>
+        )}
+      </div>
+    </nav>
   );
 }

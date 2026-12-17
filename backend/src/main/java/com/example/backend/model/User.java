@@ -26,6 +26,9 @@ public class User {
     @Column(unique = true, nullable = false)
     private String username;
 
+    @Column(length=80)
+    private String displayName;
+
     @Column(unique = true, nullable = false)
     private String email;
 

@@ -6,13 +6,12 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
 @Configuration
 public class WebConfig implements WebMvcConfigurer {
+    @org.springframework.beans.factory.annotation.Value("${spendwise.pictures:uploads/picture}")
+    private java.nio.file.Path pictures;
+
     @Override
     public void addResourceHandlers(ResourceHandlerRegistry registry) {
-        // 打印路径，方便确认
-        String uploadPath = System.getProperty("user.dir") + "/uploads/picture/";
-//        System.out.println(">>> 图片映射目录: " + uploadPath);
-
-        registry.addResourceHandler("/picture/**")
-                .addResourceLocations("file:" + uploadPath);
+        String uri = pictures.toAbsolutePath().toUri().toString();
+        registry.addResourceHandler("/picture/**").addResourceLocations(uri.endsWith("/") ? uri : uri + "/");
     }
 }

@@ -37,6 +37,10 @@ public class ExpenseRecord {
 
     @Column(length = 255)
     private String description;
+    @Column(length = 100)
+    private String merchant;
+    @Transient
+    private boolean updateSeries;
 
     @Column(length = 500)
     private String notes;
